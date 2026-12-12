@@ -1,6 +1,6 @@
 // Realtime link between the TV, the host phone and the player phones.
 // Uses Azure Web PubSub with the json.webpubsub.azure.v1 subprotocol: clients
-// join groups and send to groups directly; /api/negotiate hands out a URL
+// join groups and send to groups directly; /api/join hands out a URL
 // whose token only allows the groups for that game and that role.
 //
 // Groups for game code ABC123:
@@ -36,7 +36,7 @@
   async function negotiate(params) {
     const q = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
-    const r = await fetch('/api/negotiate?' + q.toString(), { cache: 'no-store' });
+    const r = await fetch('/api/join?' + q.toString(), { cache: 'no-store' });
     if (!r.ok) {
       let msg = ''; try { msg = (await r.json()).error || ''; } catch (_) { }
       const e = new Error(msg || ('negotiate failed: ' + r.status)); e.status = r.status; e.detail = msg; throw e;

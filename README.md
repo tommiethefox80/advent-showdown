@@ -13,7 +13,7 @@ The full rules are in the "How to play" doc.
 ```
 GitHub repo ──push──▶ Azure Static Web Apps (Free)
                         ├─ app/   static site: TV page, phone page
-                        └─ api/   .NET 10 isolated Function: /api/negotiate
+                        └─ api/   .NET 10 isolated Function: /api/join
                                         │ signs a short-lived URL
                                         ▼
 Phones and TV ◀──WebSocket──▶ Azure Web PubSub (Free tier, hub "showdown")
@@ -27,7 +27,7 @@ Each game has a 6-character code and three groups:
 | `g-{code}-in` | Phones | TV only | Buzzes, clock sync, "I'm here" |
 | `g-{code}-h` | TV and host | TV and host | Host remote: answers and commands |
 
-`/api/negotiate` hands each device a token for only the groups its role needs. The TV gets a host key (an HMAC of the game code). Only a phone holding that key, from the host QR code, can join the host group, so players can't see answers or send commands.
+`/api/join` hands each device a token for only the groups its role needs. The TV gets a host key (an HMAC of the game code). Only a phone holding that key, from the host QR code, can join the host group, so players can't see answers or send commands.
 
 Buzz fairness: each phone syncs its clock with the TV when it joins. Buzzes carry the time they were pressed, and the TV waits 300 ms after the first buzz arrives before picking the earliest. Players aged 8 and under get a 1.5-second head start, and players aged 9 to 12 get 0.75 seconds.
 
@@ -92,6 +92,6 @@ app/js/realtime.js      Web PubSub client (and dev-mode BroadcastChannel)
 app/js/music.js         Music library and playback
 app/js/questions.js     Question banks, Code Breaker phrases, emoji clues, finals
 app/staticwebapp.config.json
-api/Negotiate.cs        /api/negotiate
+api/Negotiate.cs        /api/join
 api/Deezer.cs           /api/deezer/search and /api/deezer/track/{id}
 ```

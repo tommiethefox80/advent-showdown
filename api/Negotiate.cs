@@ -10,7 +10,7 @@ using Microsoft.Azure.Functions.Worker.Http;
 namespace AdventShowdown.Api;
 
 /// <summary>
-/// GET /api/negotiate?role=tv|host|player&amp;code=ABC123&amp;key=...
+/// GET /api/join?role=tv|host|player&amp;code=ABC123&amp;key=...
 /// Returns a short-lived Web PubSub client URL whose token only allows the groups
 /// that this role needs for this one game.
 ///
@@ -29,9 +29,9 @@ public partial class Negotiate
     [GeneratedRegex("^[A-Z0-9]{6}$")]
     private static partial Regex CodePattern();
 
-    [Function("negotiate")]
+    [Function("join")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "join")] HttpRequestData req)
     {
         try { return await Handle(req); }
         catch (Exception ex)
