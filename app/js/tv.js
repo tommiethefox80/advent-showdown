@@ -209,7 +209,7 @@ function renderTrack(show){const tr=$('#track');if(show===false){tr.style.displa
 function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.indexOf(o.q.a);
  const stakes=`Worth <b>+${o.win}</b>${o.lose?` · wrong answer <b>−${o.lose}</b>`:''}`;
  main.innerHTML=`${o.top}<div class="qcard"><div class="stakes">${stakes}</div><div class="qtext">${esc(o.q.q)}</div><div class="opts">${o.q.opts.map((t,i)=>`<button class="opt"><span class="lt">${'ABCD'[i]}</span><span>${esc(t)}</span></button>`).join('')}</div><div class="qmsg" id="qmsg"></div><div class="qfoot" id="qfoot"></div></div>`;
- const btns=[...main.querySelectorAll('.opt')];let phase='main',who=o.ti,over=false;
+ const btns=[...main.querySelectorAll('.opt')];let phase='main',who=o.ti,over=false,sq=[];
  const pname=o.pl?o.pl.name+' · ':'';
  const sendOpts=sub=>remote({title:o.q.q,sub,secret:'Answer: '+o.q.a,buttons:btns.map((b,i)=>b.disabled?null:{id:'o'+i,label:'ABCD'[i]+'  '+o.q.opts[i],kind:i===ci?'opt right':'opt',fn:()=>choose(i)}).filter(Boolean)});
  const end=res=>{over=true;keyH=null;clearChoice();btns.forEach(b=>b.disabled=true);btns[ci].classList.add('right');
@@ -225,23 +225,34 @@ function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.ind
   else{btns[i].classList.add('wrong');btns[i].disabled=true;SFX.wrong();
    if(phase==='main'){const lv=adapt(o.pl,false);if(o.lose)award(o.ti,-o.lose);
     const lost=o.lose?`${teamTag(o.ti)} loses ${o.lose}. `:'';
-    if(o.steal&&n>1){phase='steal';who=(o.ti+1)%n;splash('STEAL!','#ff6b6b');$('#qmsg').innerHTML=`${lost}${teamTag(who)} can steal it for ${o.stealPts} points!${levelMsg(lv)}`;sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0),o.q.q)}
+    if(o.steal&&n>1){sq=[...Array(n-1)].map((_,k)=>(o.ti+1+k)%n);phase='steal';stealTo(lost+levelMsg(lv))}
     else{$('#qmsg').innerHTML=`${lost}The answer was <b>${esc(o.q.a)}</b>.${levelMsg(lv)}`;end({correct:false,lv})}}
+   else if(sq.length&&btns.filter(b=>!b.disabled).length>1)stealTo(`${teamTag(who)} missed too. `);
    else{$('#qmsg').innerHTML=`No steal! The answer was <b>${esc(o.q.a)}</b>`;end({correct:false})}}};
+ // Hand the question to the next team in the steal queue
+ const stealTo=pre=>{clearChoice();who=sq.shift();splash('STEAL!','#ff6b6b');
+  $('#qmsg').innerHTML=`${pre}${teamTag(who)} can steal it for ${o.stealPts} points!${sq.length?` <small>(then ${sq.map(teamTag).join(', ')})</small>`:''}`;
+  sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0),o.q.q)};
  btns.forEach((b,i)=>b.onclick=()=>choose(i));
  setChoice(o.ti,o.q.opts,i=>choose(i),[],o.q.q);
  keyH=e=>{const k=e.key.toLowerCase();let i='1234'.indexOf(k);if(i<0)i='abcd'.indexOf(k);if(i>=0&&k.length===1)choose(i)};
  sendOpts(pname+S.teams[o.ti].name+' · +'+o.win+(o.lose?' / −'+o.lose:''))}
 
 // ---------- open question (host reveals + judges) ----------
-function askOpen(o){const main=$('#main');focus(o.ti,'Your question: answer out loud',o.q);
- main.innerHTML=`${o.top}<div class="qcard"><div class="stakes">Worth <b>+${o.points}</b></div><div class="qtext">${esc(o.q)}</div><div class="panel" id="op"><button class="big" id="rev">Reveal answer</button></div></div>`;
- const yes=()=>{award(o.ti,o.points);SFX.right();splash('Correct!');o.after()},no=()=>{SFX.wrong();o.after()};
- const rev=()=>{SFX.door();$('#op').innerHTML=`<div class="answer">${esc(o.a)}</div><div>Did ${teamTag(o.ti)} get it?</div><div class="row"><button class="big green" id="y">✔ Yes (+${o.points})</button><button class="big" id="n">✘ No</button></div>`;
-  $('#y').onclick=yes;$('#n').onclick=no;keyH=e=>{if(e.key==='y')yes();if(e.key==='n')no()};
-  remote({title:o.q,sub:'Did '+S.teams[o.ti].name+' get it?',secret:'Answer: '+o.a,buttons:[{id:'y',label:'✔ Yes (+'+o.points+')',kind:'go',fn:yes},{id:'n',label:'✘ No',kind:'bad',fn:no}]})};
- $('#rev').onclick=rev;keyH=enterKey(rev);
- remote({title:o.q,sub:S.teams[o.ti].name+' answering',secret:'Answer: '+o.a,buttons:[{id:'rev',label:'Reveal answer on TV',kind:'go',fn:rev}]})}
+function askOpen(o){const main=$('#main'),n=S.teams.length,sp=Math.max(5,Math.round(o.points/2));focus(o.ti,'Your question: answer out loud',o.q);
+ main.innerHTML=`${o.top}<div class="qcard"><div class="stakes">Worth <b>+${o.points}</b>${n>1?` · a miss can be stolen for ${sp}`:''}</div><div class="qtext">${esc(o.q)}</div><div class="panel" id="op"></div></div>`;
+ const sq=[...Array(Math.max(0,n-1))].map((_,k)=>(o.ti+1+k)%n);let who=o.ti,main1=true;
+ const reveal=(msg)=>{SFX.door();$('#op').innerHTML=`<div class="answer">${esc(o.a)}</div><div>${msg}</div><div class="row"><button class="big green" id="cont">Continue ➜</button></div>`;
+  pub({msg:'Answer: '+o.a});$('#cont').onclick=o.after;keyH=enterKey(o.after);
+  remote({title:o.q,sub:'Answer showing on the TV',buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:o.after}]})};
+ const ask=()=>{const pts=main1?o.points:sp;
+  $('#op').innerHTML=main1?`<div>${teamTag(who)}, answer out loud!</div>`:`<div>${teamTag(who)} can steal it for ${pts} points!${sq.length?` <small>(then ${sq.map(teamTag).join(', ')})</small>`:''}</div>`;
+  if(!main1)focus(who,'Steal!',o.q);
+  const yes=()=>{award(who,pts);SFX.right();splash(main1?'Correct!':'Stolen!');reveal(`${teamTag(who)} +${pts}`)};
+  const no=()=>{SFX.wrong();if(sq.length){main1=false;who=sq.shift();splash('STEAL!','#ff6b6b');ask()}else reveal(n>1?'Nobody got it!':'Not this time!')};
+  keyH=e=>{if(e.key==='y')yes();if(e.key==='n')no()};
+  remote({title:o.q,sub:(main1?'':'STEAL! ')+S.teams[who].name+' answering. Were they right?',secret:'Answer: '+o.a,buttons:[{id:'y'+who,label:'✔ Right (+'+pts+')',kind:'go',fn:yes},{id:'n'+who,label:sq.length?'✘ Wrong, pass to '+S.teams[sq[0]].name:'✘ Wrong, show the answer',kind:'bad',fn:no}]})};
+ ask()}
 
 // ---------- hub ----------
 const ROUNDS=[
@@ -281,13 +292,13 @@ function howTo(k){HT=Math.max(0,Math.min(HOWTO.length-1,k||0));newScreen();rende
  $('#hn').onclick=next;$('#hb').onclick=back;keyH=e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();next()}if(e.key==='ArrowLeft')back()};
  remote({title:'📖 How to play · '+(HT+1)+' of '+HOWTO.length,sub:h.t,buttons:[{id:'hn'+HT,label:last?'Let\'s play! ➜':'Next ➜',kind:'go',fn:next},...(HT?[{id:'hb'+HT,label:'◀ Back',kind:'',fn:back}]:[]),{id:'hx',label:'Skip to the rounds',kind:'',fn:toHub}]})}
 const ROUND_RULES={
- intro:['The start of a song plays: 3 seconds, then 6, then 10.','Buzz when you know it: name the <b>title</b> (+10) and <b>artist</b> (+10), and your team can guess the <b>year</b> for a bonus.','Anything you miss, the next team can steal for 5.'],
+ intro:['The start of a song plays: 3 seconds, then 6, then 10.','Buzz when you know it: name the <b>title</b> (+10) and <b>artist</b> (+10), and your team can guess the <b>year</b> for a bonus.','Anything you miss, the other teams can steal in turn for 5 each.'],
  bell:['The question appears with no options. Buzz and answer for <b>+20</b>.','Nobody buzzing? After 8 seconds four options appear, worth +10, and you can tap your answer on your phone.','Wrong answer: your team is frozen out of that question.'],
- doors:['Take turns picking a door from 1 to 24.','Behind each one: a question for your level, a present, a Grinch or a score swap!','Get it wrong and the next team can steal. You can tap your answer on your phone.'],
+ doors:['Take turns picking a door from 1 to 24.','Behind each one: a question for your level, a present, a Grinch or a score swap!','Get it wrong and the other teams can steal in turn. You can tap your answer on your phone.'],
  frosty:['An emoji clue for a Christmas film or song slowly unfreezes.','Buzz early for up to 30 points. It drops to 5 as it clears.','Wrong guess: your team is frozen out of that clue.'],
  code:['Each team gets 60 seconds.','One player reads the nonsense out loud, fast. The rest of the team shouts what it really says.','+10 for every one you crack. Other teams: no helping!'],
  riddle:['"What am I?" Three clues, from hardest to easiest.','Buzz on clue 1 for 30 points, clue 2 for 20, clue 3 for 10.','Wrong guess: your team is frozen out of that riddle.'],
- family:['Questions about your own family!','Take turns. Each right answer is +10, and the next team can steal a miss.'],
+ family:['Questions about your own family!','Take turns. Each right answer is +10, and the other teams can steal a miss in turn.'],
  cracker:['Pass the cracker round your team, answering quick questions in turn on your phone.','It goes BANG at a random moment. Whoever is holding it costs the team 10 points!'],
  lightning:['90 seconds of rapid-fire questions, buzzers on the whole time.','Right +10, wrong −5 and a 3-second freeze.'],
  final:['First you see the category, then secretly bet on your phone.','Then the question. Type your team\'s answer on your phone.','Right wins your bet, wrong loses it. Then we crown the winner!']};
