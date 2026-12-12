@@ -31,7 +31,10 @@ Each game has a 6-character code and three groups:
 
 Buzz fairness: each phone syncs its clock with the TV when it joins. Buzzes carry the time they were pressed, and the TV waits 300 ms after the first buzz arrives before picking the earliest. Players aged 8 and under get a 1.5-second head start, and players aged 9 to 12 get 0.75 seconds.
 
-Music for Name That Intro stays on the TV laptop (IndexedDB in the browser). It is never uploaded.
+Music for Name That Intro comes from two places, and you can mix them:
+
+- **Deezer previews:** search on the music screen and add songs. The API proxies Deezer's public API (`/api/deezer/search`, `/api/deezer/track/{id}`). Previews are 30-second clips chosen by Deezer, often from the middle of the song. Preview links expire, so the TV fetches a fresh one each time it plays a song. Deezer's developer terms don't allow games that are or support a separate business; this is a private, non-commercial family game and shows "Song previews from Deezer".
+- **Your own files:** MP3 or M4A files stay on the TV laptop (IndexedDB in the browser) and are never uploaded. These play the real intro.
 
 ## Azure setup (one-off, about 15 minutes)
 
@@ -90,4 +93,5 @@ app/js/music.js         Music library and playback
 app/js/questions.js     Question banks, Code Breaker phrases, emoji clues, finals
 app/staticwebapp.config.json
 api/Negotiate.cs        /api/negotiate
+api/Deezer.cs           /api/deezer/search and /api/deezer/track/{id}
 ```

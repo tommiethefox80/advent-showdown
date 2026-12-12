@@ -244,23 +244,37 @@ function startGame(){S.teams.forEach(t=>{t.players=t.players.filter(p=>p.name.tr
  save();ac();SFX.jingle();toHub()}
 
 // ---------- music setup (Name That Intro) ----------
-async function renderMusic(){newScreen();renderTrack(false);const songs=await Music.list();const used=songs.filter(s=>s.use).length;
- $('#main').innerHTML=`${head('🎵 Music for Name That Intro')}
- <div class="sub">Add your own MP3 or M4A files. The game reads the title, artist and year from each file. Check them, especially the year: songs from compilations often carry the compilation's year. Files stay on this computer.</div>
- <div class="drop" id="drop">Drop music files here, or <label class="ghost sm"><input type="file" id="mf" multiple accept="audio/*,.mp3,.m4a" hidden>choose files</label> <label class="ghost sm"><input type="file" id="md" webkitdirectory multiple hidden>choose a folder</label><div id="mstatus"></div></div>
- <p class="center"><b>${used}</b> of ${songs.length} songs ticked for the round (it uses up to 10, shuffled).</p>
- <table class="mtable"><thead><tr><th>Use</th><th>Title</th><th>Artist</th><th>Year</th><th title="Seconds to skip at the start">Start (s)</th><th></th><th></th></tr></thead><tbody>
- ${songs.map(s=>`<tr data-id="${s.id}"><td><input type="checkbox" data-f="use" ${s.use?'checked':''}></td><td><input data-f="title" value="${esc(s.title)}"></td><td><input data-f="artist" value="${esc(s.artist)}"></td><td><input data-f="year" type="number" class="yr ${s.year?'':'missing'}" value="${s.year||''}"></td><td><input data-f="start" type="number" min="0" step="0.5" class="st" value="${s.start||0}"></td><td><button class="ghost sm" data-play>▶ 3s</button></td><td><button class="x" data-del title="Remove">✕</button></td></tr>`).join('')}
- </tbody></table>${songs.length?'':'<p class="center">No songs yet.</p>'}
- <div class="center" style="margin-top:1em"><button class="big green" onclick="toHub()">Done</button></div>`;
- const addFiles=async fl=>{$('#mstatus').textContent='Reading tags…';const n=await Music.add(fl);$('#mstatus').textContent=n+' songs added';renderMusic()};
- $('#mf').onchange=e=>addFiles(e.target.files);$('#md').onchange=e=>addFiles(e.target.files);
- const dr=$('#drop');dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');addFiles(e.dataTransfer.files)};
+async function refreshMusicTable(){const box=$('#mlist');if(!box)return;const songs=await Music.list();const used=songs.filter(s=>s.use).length;
+ box.innerHTML=`<p class="center"><b>${used}</b> of ${songs.length} songs ticked for the round (it uses up to 10, shuffled).</p>
+ <table class="mtable"><thead><tr><th>Use</th><th></th><th>Title</th><th>Artist</th><th>Year</th><th title="Seconds to skip at the start">Start (s)</th><th></th><th></th></tr></thead><tbody>
+ ${songs.map(s=>`<tr data-id="${s.id}"><td><input type="checkbox" data-f="use" ${s.use?'checked':''}></td><td title="${s.deezerId?'Deezer preview':'Your file'}">${s.deezerId?'🎧':'💾'}</td><td><input data-f="title" value="${esc(s.title)}"></td><td><input data-f="artist" value="${esc(s.artist)}"></td><td><input data-f="year" type="number" class="yr ${s.year?'':'missing'}" value="${s.year||''}"></td><td><input data-f="start" type="number" min="0" step="0.5" class="st" value="${s.start||0}"></td><td><button class="ghost sm" data-play>▶ 3s</button></td><td><button class="x" data-del title="Remove">✕</button></td></tr>`).join('')}
+ </tbody></table>${songs.length?'':'<p class="center">No songs yet.</p>'}`;
  document.querySelectorAll('.mtable tr[data-id]').forEach(tr=>{const id=tr.dataset.id;
   tr.querySelectorAll('[data-f]').forEach(inp=>inp.onchange=()=>{const f=inp.dataset.f;let v=inp.type==='checkbox'?inp.checked:inp.value;if(f==='year')v=parseInt(v,10)||null;if(f==='start')v=Math.max(0,parseFloat(v)||0);Music.update(id,{[f]:v});if(f==='year')inp.classList.toggle('missing',!v)});
   tr.querySelector('[data-play]').onclick=async()=>{ac();const s=(await Music.list()).find(x=>x.id===id);if(s)Music.play(s,s.start||0,3).catch(()=>{})};
-  tr.querySelector('[data-del]').onclick=async()=>{await Music.remove(id);renderMusic()}});
- remote({title:'Music setup',sub:'Add music files on the TV laptop.',buttons:[{id:'done',label:'Done',kind:'go',fn:toHub}]})}
+  tr.querySelector('[data-del]').onclick=async()=>{await Music.remove(id);refreshMusicTable()}});
+}
+async function renderMusic(){newScreen();renderTrack(false);
+ $('#main').innerHTML=`${head('🎵 Music for Name That Intro')}
+ <div class="sub">Find songs on Deezer, or add your own MP3 or M4A files, or both. Check the years: songs from compilations often carry the compilation's year.</div>
+ <div class="dz"><h3>🎧 Find songs on Deezer</h3><form id="dzf" class="dzrow"><input id="dzq" placeholder="Song and artist, e.g. Last Christmas Wham" autocomplete="off"><button class="big green" type="submit">Search</button></form><div id="dzres"></div>
+ <p class="attrib">Song previews from Deezer. Each is a 30-second clip chosen by Deezer, often from the middle of the song rather than the very start. Deezer search works on the live site, not in ?dev=1 mode.</p></div>
+ <div class="drop" id="drop">💾 Your own files: drop them here, or <label class="ghost sm"><input type="file" id="mf" multiple accept="audio/*,.mp3,.m4a" hidden>choose files</label> <label class="ghost sm"><input type="file" id="md" webkitdirectory multiple hidden>choose a folder</label> (they play the real intro and stay on this computer)<div id="mstatus"></div></div>
+ <div id="mlist"></div>
+ <div class="center" style="margin-top:1em"><button class="big green" onclick="toHub()">Done</button></div>`;
+ const addFiles=async fl=>{$('#mstatus').textContent='Reading tags…';const n=await Music.add(fl);$('#mstatus').textContent=n+' songs added';refreshMusicTable()};
+ $('#mf').onchange=e=>addFiles(e.target.files);$('#md').onchange=e=>addFiles(e.target.files);
+ const dr=$('#drop');dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');addFiles(e.dataTransfer.files)};
+ const have=new Set((await Music.list()).filter(s=>s.deezerId).map(s=>s.deezerId));
+ $('#dzf').onsubmit=async e=>{e.preventDefault();const q=$('#dzq').value.trim();if(q.length<2)return;const box=$('#dzres');box.innerHTML='Searching…';
+  let res;try{res=await Music.searchDeezer(q)}catch(err){box.innerHTML='<p class="bad">Deezer search isn\'t available here. It needs the live site (the /api function).</p>';return}
+  if(!res.length){box.innerHTML='<p>No matches. Try the song and artist together.</p>';return}
+  box.innerHTML=`<div class="dzlist">${res.map((r,k)=>`<div class="dzitem"><button class="ghost sm" data-k="${k}" data-pv>▶</button><div class="dzt"><b>${esc(r.title)}</b><br><small>${esc(r.artist)}${r.album?' · '+esc(r.album):''}</small></div><button class="ghost sm" data-k="${k}" data-add ${have.has(r.id)?'disabled':''}>${have.has(r.id)?'✓ Added':'+ Add'}</button></div>`).join('')}</div>`;
+  box.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{ac();Music.playUrl(res[+b.dataset.k].preview,0,5).catch(()=>{})});
+  box.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='Adding…';const ok=await Music.addDeezer(res[+b.dataset.k]);have.add(res[+b.dataset.k].id);b.textContent=ok?'✓ Added':'Already added';
+   refreshMusicTable()})};
+ refreshMusicTable();
+ remote({title:'Music setup',sub:'Add music on the TV laptop.',buttons:[{id:'done',label:'Done',kind:'go',fn:toHub}]})}
 
 // ---------- round: Advent Doors ----------
 const DOOR_ICON={q:'❓',double:'✨',bonus:'🎁',grinch:'😈',swap:'🔄'};
@@ -364,14 +378,14 @@ function introReady(){newScreen();const s=IN.list[IN.k];pub({round:'Name That In
  remote({title:'Song '+(IN.k+1)+' of '+IN.list.length,sub:'The TV plays the intro',secret:songLine(s),buttons:[{id:'go',label:'▶ Play the intro',kind:'go',fn:introPlay},{id:'skip',label:'Skip this song',kind:'',fn:introNext}]})}
 function introPlay(){newScreen();keyH=null;const s=IN.list[IN.k],stages=[3,6,10],n=S.teams.length;let st=0,waitT=null,done=false;const tok=SCR;
  $('#main').innerHTML=`${head('🎵 Name That Intro')}<div class="sub">Song ${IN.k+1} of ${IN.list.length}</div>
- <div class="eq" id="eq">${'<i></i>'.repeat(9)}</div><div class="infotext center" id="istage"></div><div class="panel" id="ip"></div>`;
+ <div class="eq" id="eq">${'<i></i>'.repeat(9)}</div><div class="infotext center" id="istage"></div><div class="panel" id="ip"></div>${s.deezerId?'<p class="attrib center">Song preview from Deezer</p>':''}`;
  const playStage=()=>{if(done||tok!==SCR)return;$('#istage').textContent=stages[st]+' seconds…';$('#eq').classList.add('on');
-  Music.play(s,s.start||0,stages[st]).catch(()=>{$('#ip').innerHTML='🔇 The browser blocked the sound. Click anywhere on the TV screen once, then press ▶ again.'});
+  Music.play(s,s.start||0,stages[st]).catch(err=>{$('#ip').innerHTML=err&&err.name==='NotAllowedError'?'🔇 The browser blocked the sound. Click anywhere on the TV screen once, then press ↺ Play it again.':'⚠️ This song wouldn\'t load. Use Skip on the host phone.'});
   setTimeout(()=>{if(tok===SCR&&!done)$('#eq').classList.remove('on')},stages[st]*1000);
   waitT=setTimeout(()=>{st++;if(st<stages.length)playStage();else{$('#istage').textContent='Last chance to buzz!';waitT=setTimeout(()=>{if(!done){done=true;disarm('reveal');introReveal(null)}},8000)}},stages[st]*1000+1800)};
  const onWin=(p,ti)=>{if(done)return;done=true;clearTimeout(waitT);Music.stop();$('#eq').classList.remove('on');introJudge(p,ti)};
  armBuzzers({onWin});playStage();
- remote({title:'🎵 Playing song '+(IN.k+1),sub:'Buzzers are live',secret:songLine(s),buttons:[...hostBuzzButtons(),{id:'replay',label:'↺ Play it again',kind:'',fn:()=>{clearTimeout(waitT);st=0;playStage()}},{id:'none',label:'Nobody knows – reveal',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('reveal');introReveal(null)}}]})}
+ remote({title:'🎵 Playing song '+(IN.k+1),sub:'Buzzers are live',secret:songLine(s),buttons:[...hostBuzzButtons(),{id:'replay',label:'↺ Play it again',kind:'',fn:()=>{clearTimeout(waitT);st=0;playStage()}},{id:'none',label:'Nobody knows – reveal',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('reveal');introReveal(null)}},{id:'skip2',label:'Skip this song',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('wait');introNext()}}]})}
 function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
  $('#ip').innerHTML=`${winnerHTML(p,ti,'title, artist… and the year?')}<div id="imarks" class="marks"></div>`;answerClock(8);
  const draw=()=>{const tag=(v,l)=>`<span class="mark ${v===true||v==='exact'||v==='close'?'ok':v===null?'':'no'}">${l}</span>`;
@@ -397,7 +411,7 @@ function introSteal(sti,miss){const s=IN.list[IN.k];const got={};miss.forEach(k=
 function introReveal(){disarm('reveal');const s=IN.list[IN.k];const last=IN.k+1>=IN.list.length;
  pub({msg:songLine(s)});
  $('#ip').innerHTML=`<div class="answer">${esc(s.title)}</div><div class="infotext">${esc(s.artist)}${s.year?' · '+s.year:''}</div><div class="row"><button class="big green" id="nx">${last?'Back to rounds':'Next song ➜'}</button></div>`;
- Music.play(s,(s.start||0)+45,14).catch(()=>{});
+ Music.play(s,s.deezerId?Math.min((s.start||0)+12,15):(s.start||0)+45,14).catch(()=>{});
  $('#nx').onclick=introNext;keyH=enterKey(introNext);
  remote({title:songLine(s),sub:'Playing a bit more of the song',buttons:[{id:'nx',label:last?'Back to rounds':'Next song ➜',kind:'go',fn:introNext}]})}
 function introNext(){Music.stop();IN.k++;if(IN.k>=IN.list.length){S.played.intro=true;save();toHub()}else introReady()}

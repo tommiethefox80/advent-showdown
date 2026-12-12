@@ -36,7 +36,7 @@
   }
   const isAudio = f => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(f.name);
 
-  const urls = {};
+  const urls = {}, previews = {};
   let audio = null, stopTimer = null, fadeTimer = null;
 
   window.Music = {
@@ -68,13 +68,49 @@
     },
     async remove(id) { this.stop(); await tx('readwrite', s => s.delete(id)); },
     url(rec) { if (!urls[rec.id]) urls[rec.id] = URL.createObjectURL(rec.blob); return urls[rec.id]; },
+    // ---------- Deezer (30-second previews via /api/deezer) ----------
+    async searchDeezer(q) {
+      const r = await fetch('/api/deezer/search?q=' + encodeURIComponent(q), { cache: 'no-store' });
+      if (!r.ok) throw new Error('search ' + r.status);
+      return (await r.json()).results || [];
+    },
+    async deezerTrack(id) {
+      const c = previews[id];
+      if (c && Date.now() - c.t < 10 * 60 * 1000) return c.j;
+      const r = await fetch('/api/deezer/track/' + encodeURIComponent(id), { cache: 'no-store' });
+      if (!r.ok) throw new Error('track ' + r.status);
+      const j = await r.json();
+      previews[id] = { j, t: Date.now() };
+      return j;
+    },
+    async addDeezer(item) {
+      const all = await this.list();
+      if (all.some(s => s.deezerId === item.id)) return false;
+      let year = null;
+      try { year = (await this.deezerTrack(item.id)).year || null; } catch (e) { }
+      const rec = {
+        id: 'dz' + item.id, deezerId: item.id, name: 'Deezer', title: item.title || '', artist: item.artist || '',
+        year, start: 0, use: true
+      };
+      await tx('readwrite', s => s.put(rec));
+      return true;
+    },
+    async src(rec) {
+      if (rec.deezerId) {
+        const j = await this.deezerTrack(rec.deezerId);
+        if (!j.preview) throw new Error('no preview');
+        return j.preview;
+      }
+      return this.url(rec);
+    },
     // Play `secs` seconds from `from`, with a short fade at the end. Resolves when playback starts.
-    async play(rec, from, secs) {
+    async play(rec, from, secs) { return this.playUrl(await this.src(rec), from, secs); },
+    async playUrl(url, from, secs) {
       this.stop();
       audio = audio || new Audio();
-      audio.src = this.url(rec);
+      audio.src = url;
       audio.volume = 1;
-      await new Promise(res => { if (audio.readyState >= 1) res(); else audio.onloadedmetadata = () => res(); });
+      await new Promise((res, rej) => { if (audio.readyState >= 1) return res(); audio.onloadedmetadata = () => res(); audio.onerror = () => rej(new Error('load')); });
       audio.currentTime = Math.max(0, Math.min(from, (audio.duration || 9999) - 1));
       await audio.play();
       if (secs) {
