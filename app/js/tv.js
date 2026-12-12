@@ -198,11 +198,20 @@ $('#fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen(
 (()=>{const sn=$('#snow');for(let i=0;i<45;i++){const f=document.createElement('div');f.className='flake';f.textContent=Math.random()<.5?'❄':'•';f.style.left=Math.random()*100+'vw';f.style.fontSize=(.5+Math.random()*1.2)+'em';f.style.animationDuration=(8+Math.random()*12)+'s';f.style.animationDelay=(-Math.random()*20)+'s';f.style.opacity=.3+Math.random()*.6;sn.appendChild(f)}})();
 
 // ---------- scoreboard ----------
-function renderTrack(show){const tr=$('#track');if(show===false){tr.style.display='none';return}
- if(show===true)tr.style.display='';
- const act=S.turnTeam%S.teams.length;
- tr.innerHTML=S.teams.map((t,i)=>{const pct=Math.max(0,Math.min(t.score,GOAL))/GOAL;
-  return `<div class="lane ${i===act?'active':''}"><div class="lname">${t.emoji} ${esc(t.name)}</div><div class="road"><div class="sled" style="--c:${col(i)};left:calc(${pct} * (100% - 6em))">🛷${t.emoji}</div></div><div class="lscore">${t.score}</div><div class="adj"><button onclick="award(${i},-5)" title="Take 5 points">−</button><button onclick="award(${i},5)" title="Give 5 points">+</button></div></div>`}).join('')}
+function renderTrack(show){const tr=$('#track');if(show===false){tr.style.display='none';document.body.classList.remove('withbar');fitSoon();return}
+ if(show===true){tr.style.display='';document.body.classList.add('withbar')}
+ const act=S.turnTeam%S.teams.length,top=Math.max(GOAL,...S.teams.map(t=>t.score));
+ tr.innerHTML=`<div class="sbhead">🎅 Race to ${GOAL}</div>`+S.teams.map((t,i)=>{const pct=Math.max(0,Math.min(t.score,top))/top;
+  return `<div class="lane ${i===act?'active':''}" style="--c:${col(i)}"><div class="lname">${t.emoji} ${esc(t.name)}</div><div class="lscore">${t.score}</div><div class="road"><div class="fill" style="width:${(pct*100).toFixed(1)}%"></div></div><div class="adj"><button onclick="award(${i},-5)" title="Take 5 points">−5</button><button onclick="award(${i},5)" title="Give 5 points">+5</button></div></div>`}).join('');fitSoon()}
+// ---------- fit the TV screen: shrink the round's content until nothing needs scrolling ----------
+let FITQ=0;
+function fitSoon(){if(FITQ)return;FITQ=requestAnimationFrame(()=>{FITQ=0;fitMain()})}
+function fitMain(){const m=$('#main');if(!m||document.body.classList.contains('remote-mode'))return;
+ let f=1;m.style.fontSize='';m.style.overflowY='';
+ while(m.scrollHeight>m.clientHeight+2&&f>0.5){f=Math.round((f-0.05)*100)/100;m.style.fontSize=f+'em'}
+ if(m.scrollHeight>m.clientHeight+2)m.style.overflowY='auto'}
+addEventListener('resize',fitSoon);
+addEventListener('DOMContentLoaded',()=>{const m=$('#main');if(m)new MutationObserver(fitSoon).observe(m,{childList:true,subtree:true,characterData:true});m.addEventListener('toggle',fitSoon,true)});
 
 // ---------- multiple-choice question ----------
 // o: {top,q,ti,pl,win,lose,stealPts,steal,auto,after,rtitle}
