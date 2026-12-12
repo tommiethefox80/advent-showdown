@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Web;
 using Azure.Messaging.WebPubSub;
 using Microsoft.Azure.Functions.Worker;
@@ -21,13 +20,14 @@ namespace AdventShowdown.Api;
 /// The TV gets a new game code plus a host key (an HMAC of the code). Only someone
 /// holding that key, from the host QR code on the TV, can join the host group.
 /// </summary>
-public partial class Negotiate
+public class Negotiate
 {
     private const string Hub = "showdown";
     private const string Alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-    [GeneratedRegex("^[A-Z0-9]{6}$")]
-    private static partial Regex CodePattern();
+    // A game code is 6 characters, A–Z or 0–9
+    private static bool ValidCode(string code) =>
+        code.Length == 6 && code.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9');
 
     [Function("join")]
     public async Task<HttpResponseData> Run(
@@ -62,15 +62,15 @@ public partial class Negotiate
             case "tv":
                 if (code.Length == 0)
                     code = NewCode();
-                else if (!CodePattern().IsMatch(code) || !KeyMatches(code, key, secret))
+                else if (!ValidCode(code) || !KeyMatches(code, key, secret))
                     return await Error(req, HttpStatusCode.Forbidden, "Unknown game.");
                 break;
             case "host":
-                if (!CodePattern().IsMatch(code) || !KeyMatches(code, key, secret))
+                if (!ValidCode(code) || !KeyMatches(code, key, secret))
                     return await Error(req, HttpStatusCode.Forbidden, "Host link not valid.");
                 break;
             case "player":
-                if (!CodePattern().IsMatch(code))
+                if (!ValidCode(code))
                     return await Error(req, HttpStatusCode.BadRequest, "Game codes have 6 characters.");
                 break;
             default:
