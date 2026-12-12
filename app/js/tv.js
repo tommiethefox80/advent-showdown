@@ -383,16 +383,20 @@ function introPlay(){newScreen();keyH=null;const s=IN.list[IN.k],stages=[3,6,10]
  const playStage=()=>{if(done||tok!==SCR)return;$('#istage').textContent=stages[st]+' seconds…';$('#eq').classList.add('on');
   Music.play(s,s.start||0,stages[st]).catch(err=>{$('#ip').innerHTML=err&&err.name==='NotAllowedError'?'🔇 The browser blocked the sound. Click anywhere on the TV screen once, then press ↺ Play it again.':'⚠️ This song wouldn\'t load. Use Skip on the host phone.'});
   setTimeout(()=>{if(tok===SCR&&!done)$('#eq').classList.remove('on')},stages[st]*1000);
-  waitT=setTimeout(()=>{st++;if(st<stages.length)playStage();else{$('#istage').textContent='Last chance to buzz!';waitT=setTimeout(()=>{if(!done){done=true;disarm('reveal');introReveal(null)}},8000)}},stages[st]*1000+1800)};
+  waitT=setTimeout(()=>{st++;if(st<stages.length)playStage();else{$('#istage').textContent='Last chance to buzz!';waitT=setTimeout(()=>{if(!done){done=true;disarm('reveal');introReveal(null,null,0)}},8000)}},stages[st]*1000+1800)};
  const onWin=(p,ti)=>{if(done)return;done=true;clearTimeout(waitT);Music.stop();$('#eq').classList.remove('on');introJudge(p,ti)};
  armBuzzers({onWin});playStage();
- remote({title:'🎵 Playing song '+(IN.k+1),sub:'Buzzers are live',secret:songLine(s),buttons:[...hostBuzzButtons(),{id:'replay',label:'↺ Play it again',kind:'',fn:()=>{clearTimeout(waitT);st=0;playStage()}},{id:'none',label:'Nobody knows – reveal',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('reveal');introReveal(null)}},{id:'skip2',label:'Skip this song',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('wait');introNext()}}]})}
+ remote({title:'🎵 Playing song '+(IN.k+1),sub:'Buzzers are live',secret:songLine(s),buttons:[...hostBuzzButtons(),{id:'replay',label:'↺ Play it again',kind:'',fn:()=>{clearTimeout(waitT);st=0;playStage()}},{id:'none',label:'Nobody knows – reveal',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('reveal');introReveal(null,null,0)}},{id:'skip2',label:'Skip this song',kind:'',fn:()=>{done=true;clearTimeout(waitT);Music.stop();disarm('wait');introNext()}}]})}
+// Answer card on the TV: each part shows its value once it's been won (or at the reveal), with ✔/✘ marks
+function introCard(s,shown,m,extra){const mk=v=>v===true||v==='exact'||v==='close'?'<i class="am ok">✔</i>':v===false||v==='no'?'<i class="am no">✘</i>':'<i class="am"></i>';
+ const row=(l,val,v,pts)=>`<div class="arow"><span class="al">${l}</span><b class="${val?'':'hid'}">${val?esc(val):'?'}</b>${mk(v)}<span class="ap">${pts||''}</span></div>`;
+ return `<div class="acard">${row('Title',shown.t?s.title:'',m.t,m.t===true?'+10':'')}${row('Artist',shown.a?s.artist:'',m.a,m.a===true?'+10':'')}${row('Year',shown.y?(s.year||'?'):'',m.y,m.y==='exact'?'+5':m.y==='close'?'+2':'')}${extra||''}</div>`}
 function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
- $('#ip').innerHTML=`${winnerHTML(p,ti,'title, artist… and the year?')}<div id="imarks" class="marks"></div>`;answerClock(8);
- const draw=()=>{const tag=(v,l)=>`<span class="mark ${v===true||v==='exact'||v==='close'?'ok':v===null?'':'no'}">${l}</span>`;
-  $('#imarks').innerHTML=tag(m.t,'Title')+tag(m.a,'Artist')+tag(m.y==='no'?false:m.y,'Year');
+ $('#istage').textContent='';$('#eq').classList.remove('on');$('#eq').style.display='none';
+ $('#ip').innerHTML=`${winnerHTML(p,ti,'title, artist… and the year?')}<div id="icard"></div>`;answerClock(8);
+ const draw=()=>{$('#icard').innerHTML=introCard(s,{},m);
   const all=m.t!==null&&m.a!==null&&m.y!==null;
-  remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:'Mark each part',secret:songLine(s),buttons:[
+  remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:'Mark each part, then Confirm to show it on the TV',secret:songLine(s),buttons:[
    {id:'t1'+m.t,label:(m.t===true?'✅ ':'')+'Title right',kind:'half',fn:()=>{m.t=true;draw()}},{id:'t0'+m.t,label:(m.t===false?'❌ ':'')+'Title wrong',kind:'half',fn:()=>{m.t=false;draw()}},
    {id:'a1'+m.a,label:(m.a===true?'✅ ':'')+'Artist right',kind:'half',fn:()=>{m.a=true;draw()}},{id:'a0'+m.a,label:(m.a===false?'❌ ':'')+'Artist wrong',kind:'half',fn:()=>{m.a=false;draw()}},
    {id:'ye'+m.y,label:(m.y==='exact'?'✅ ':'')+'Year exact (+5)',kind:'',fn:()=>{m.y='exact';draw()}},
@@ -402,19 +406,24 @@ function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
  const confirm=()=>{let pts=(m.t?10:0)+(m.a?10:0)+(m.y==='exact'?5:m.y==='close'?2:0);
   if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id);if(pts>0){SFX.right();splash('+'+pts,'#7fffb2')}else SFX.wrong();
   const miss=[!m.t&&'title',!m.a&&'artist'].filter(Boolean);
-  if(miss.length&&S.teams.length>1)introSteal((ti+1)%S.teams.length,miss);else introReveal(ti)};
+  if(miss.length&&S.teams.length>1)introSteal((ti+1)%S.teams.length,miss,m,ti,pts);else introReveal(m,ti,pts)};
  draw()}
-function introSteal(sti,miss){const s=IN.list[IN.k];const got={};miss.forEach(k=>got[k]=null);splash('STEAL!','#ff6b6b');
- $('#ip').innerHTML=`<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>`;
+function introSteal(sti,miss,m,ti,pts){const s=IN.list[IN.k];const got={};miss.forEach(k=>got[k]=null);splash('STEAL!','#ff6b6b');
+ // Show the parts already won; keep the missed ones hidden for the steal
+ $('#ip').innerHTML=`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}</div>${introCard(s,{t:m.t,a:m.a,y:true},m)}<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>`;
+ pub({msg:'STEAL: '+S.teams[sti].name+' can name the '+miss.join(' and ')});
  const draw=()=>{const all=miss.every(k=>got[k]!==null);
-  remote({title:'STEAL: '+S.teams[sti].name,sub:'Can they name the '+miss.join(' and ')+'?',secret:songLine(s),buttons:[...miss.flatMap(k=>[{id:k+'1'+got[k],label:(got[k]===true?'✅ ':'')+k+' right',kind:'half',fn:()=>{got[k]=true;draw()}},{id:k+'0'+got[k],label:(got[k]===false?'❌ ':'')+k+' wrong',kind:'half',fn:()=>{got[k]=false;draw()}}]),...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:()=>{const pts=miss.filter(k=>got[k]).length*5;if(pts){award(sti,pts);pflash(sti,pts);SFX.right()}introReveal(pts?sti:null)}}]:[])]})};
+  remote({title:'STEAL: '+S.teams[sti].name,sub:'Can they name the '+miss.join(' and ')+'?',secret:songLine(s),buttons:[...miss.flatMap(k=>[{id:k+'1'+got[k],label:(got[k]===true?'✅ ':'')+k+' right',kind:'half',fn:()=>{got[k]=true;draw()}},{id:k+'0'+got[k],label:(got[k]===false?'❌ ':'')+k+' wrong',kind:'half',fn:()=>{got[k]=false;draw()}}]),
+   ...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp);SFX.right()}introReveal(m,ti,pts,{sti,sp,got})}}]:[])]})};
  draw()}
-function introReveal(){disarm('reveal');const s=IN.list[IN.k];const last=IN.k+1>=IN.list.length;
- pub({msg:songLine(s)});
- $('#ip').innerHTML=`<div class="answer">${esc(s.title)}</div><div class="infotext">${esc(s.artist)}${s.year?' · '+s.year:''}</div><div class="row"><button class="big green" id="nx">${last?'Back to rounds':'Next song ➜'}</button></div>`;
+function introReveal(m,ti,pts,st){disarm('reveal');const s=IN.list[IN.k];const last=IN.k+1>=IN.list.length;m=m||{t:null,a:null,y:null};
+ $('#istage').textContent='';$('#eq').classList.remove('on');$('#eq').style.display='none';
+ pub({msg:songLine(s)});SFX.door();
+ const summary=ti==null?'<div class="infotext">Nobody got it this time.</div>':`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${st&&st.sp?` · ${teamTag(st.sti)} stole +${st.sp}`:''}</div>`;
+ $('#ip').innerHTML=`${summary}${introCard(s,{t:true,a:true,y:true},m)}<div class="row"><button class="big green" id="nx">${last?'Back to rounds':'Next song ➜'}</button></div>`;
  Music.play(s,s.deezerId?Math.min((s.start||0)+12,15):(s.start||0)+45,14).catch(()=>{});
  $('#nx').onclick=introNext;keyH=enterKey(introNext);
- remote({title:songLine(s),sub:'Playing a bit more of the song',buttons:[{id:'nx',label:last?'Back to rounds':'Next song ➜',kind:'go',fn:introNext}]})}
+ remote({title:songLine(s),sub:'Answer showing on the TV',buttons:[{id:'nx',label:last?'Back to rounds':'Next song ➜',kind:'go',fn:introNext}]})}
 function introNext(){Music.stop();IN.k++;if(IN.k>=IN.list.length){S.played.intro=true;save();toHub()}else introReady()}
 
 // ---------- round: Ring the Bell ----------
@@ -518,15 +527,15 @@ function startLightning(){newScreen();pub({round:'Lightning Buzz',phase:'wait',w
  $('#main').innerHTML=`${head('⚡ Lightning Buzz')}<div class="info"><div class="bigemo">⚡</div><div class="infotext">90 seconds. Buzz any time.<br>Right <b>+10</b> · wrong <b>−5</b> and a 3-second freeze</div><button class="big" id="go">⚡ Go!</button></div>`;
  $('#go').onclick=lightningRun;keyH=enterKey(lightningRun);
  remote({title:'Lightning Buzz',sub:'90 seconds, buzzers on the whole time',buttons:[{id:'go',label:'⚡ Start the 90 seconds',kind:'go',fn:lightningRun}]})}
-function lightningRun(){newScreen();keyH=null;let q=null,qt=null,over=false,count=0;
+function lightningRun(){const tok=newScreen();keyH=null;let q=null,qt=null,over=false,count=0;
  $('#main').innerHTML=`${head('⚡ Lightning Buzz')}<div class="crow"><div class="bank" id="lcount">Questions: 0</div><div class="clock" id="lclock">90</div></div><div class="tbar"><i id="ltbar" style="width:100%"></i></div>
  <div class="qcard"><div class="qtext" id="lq"></div><div class="panel" id="lp"></div></div>`;
  const main=phaseTimer(90000,end,l=>{const c=$('#lclock');if(c){const s=Math.ceil(l/1000);if(c.textContent!==String(s)){c.textContent=s;if(s<=10)SFX.tick();c.classList.toggle('hurry',s<=10)}}const b=$('#ltbar');if(b)b.style.width=(l/90000*100)+'%'});
- function nextQ(){if(over)return;qt&&qt.stop();q=pickQ(Math.random()<.5?1:2);count++;$('#lcount').textContent='Questions: '+count;$('#lq').textContent=q.q;$('#lp').innerHTML='';SFX.door();
+ function nextQ(){if(over||tok!==SCR)return;qt&&qt.stop();q=pickQ(Math.random()<.5?1:2);count++;$('#lcount').textContent='Questions: '+count;$('#lq').textContent=q.q;$('#lp').innerHTML='';SFX.door();
   armBuzzers({onWin});qt=phaseTimer(10000,()=>{$('#lp').innerHTML=`<div>It was <b>${esc(q.a)}</b></div>`;setTimeout(nextQ,1200)});hostRemote()}
  function hostRemote(){remote({title:q.q,sub:'Lightning Buzz · buzzers live',secret:'Answer: '+q.a,buttons:[...hostBuzzButtons(),{id:'sk'+count,label:'Skip question',kind:'',fn:nextQ}]})}
  function onWin(p,ti){if(over)return;main.pause();qt.pause();$('#lp').innerHTML=winnerHTML(p,ti);answerClock(4);
-  const right=()=>{award(ti,10);pflash(ti,10,p.id);SFX.right();main.resume();nextQ()};
+  const right=()=>{award(ti,10);pflash(ti,10,p.id);SFX.right();$('#lp').innerHTML=`<div class="answer">✔ ${esc(q.a)}</div>`;pub({msg:'✔ '+q.a});remote({title:'✔ '+q.a,sub:'Next question coming…',buttons:[]});setTimeout(()=>{if(over)return;main.resume();nextQ()},1500)};
   const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();$('#lp').innerHTML=`<div>❄️ ${esc(p.name)} is frozen for 3 seconds</div>`;
    armBuzzers({onWin});lockPlayer(p.id,3000);main.resume();qt.resume();hostRemote()};
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:q.q,secret:'Answer: '+q.a,buttons:[{id:'y',label:'✔ Right (+10)',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
