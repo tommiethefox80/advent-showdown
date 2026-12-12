@@ -320,3 +320,25 @@ window.CLOSEST=[
 {q:"How many bones are there in the adult human body?",a:206},
 {q:"In what year did the Channel Tunnel open?",a:1994}
 ];
+
+// Riddle Me This: three clues each, hardest first. Buzz early for more points.
+window.RIDDLES=[
+{c:["I'm born in winter and gone by spring.","I have a nose, but I can't smell a thing.","I'm built in the garden from snow, with a hat and a scarf."],a:"A snowman"},
+{c:["The longer I stand, the shorter I grow.","I cry tears of wax.","Light me on the table at Christmas dinner."],a:"A candle"},
+{c:["I wear needles but I never sew.","Once a year I come indoors and get covered in lights.","Presents are piled up underneath me."],a:"A Christmas tree"},
+{c:["I'm empty all year, then full one morning.","I hang by the fireplace.","I'm shaped like a giant sock."],a:"A stocking"},
+{c:["I grow downwards, not up.","I'm made of water but I'm sharp and pointy.","I hang from roofs and gutters when it's freezing."],a:"An icicle"},
+{c:["I have antlers but I'm no moose.","I fly through the sky one night a year.","The most famous of us has a shiny red nose."],a:"A reindeer"},
+{c:["I live high up on trees but I'm not a bird.","People stand under me at Christmas.","Stand beneath me and you might get a kiss."],a:"Mistletoe"},
+{c:["I'm torn to pieces every Christmas morning.","I come on a roll, often covered in pictures.","You use me with sticky tape to cover presents."],a:"Wrapping paper"},
+{c:["I have 24 doors but no house.","You open one door each day.","Behind each door there might be a chocolate."],a:"An advent calendar"},
+{c:["It takes two people to pull me apart.","I go BANG when I break.","Inside me: a paper crown, a joke and a tiny toy."],a:"A Christmas cracker"},
+{c:["I'm round and dark and full of fruit.","Someone might pour brandy on me and set me on fire.","Families eat me after Christmas dinner."],a:"A Christmas pudding"},
+{c:["I have keys but I can't open any locks.","You can sing carols along with me.","I'm black and white and have 88 keys."],a:"A piano"},
+{c:["I have hands but I can't clap.","I have a face but I can't smile.","At midnight on New Year's Eve, everyone watches me."],a:"A clock"},
+{c:["The more of me you take, the more you leave behind.","Santa leaves me in the snow.","You make me when you walk."],a:"Footsteps"},
+{c:["I get wetter the more I dry.","You'll find me in the bathroom.","You wrap me around you after a bath."],a:"A towel"},
+{c:["I have many teeth but I never bite.","I live in the bathroom or a handbag.","You pull me through your hair."],a:"A comb"},
+{c:["I have one eye but I can't see.","I'm very thin and very sharp.","You thread cotton through me to sew."],a:"A needle"},
+{c:["You can catch me but you can't throw me.","I'm more common in winter.","I make you sneeze and sniff."],a:"A cold"}
+];

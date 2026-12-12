@@ -220,3 +220,9 @@ main{padding-bottom:3.5em}
 .dzitem{display:flex;align-items:center;gap:.7em;background:rgba(255,255,255,.05);border-radius:.5em;padding:.35em .6em}
 .dzt{flex:1;line-height:1.2}
 .attrib{font-size:.75em;opacity:.7;margin:.6em 0 0}
+.riddle{display:grid;gap:.5em;margin:.4em 0 .8em}
+.rline{font-size:1.7em;font-weight:900;line-height:1.25;opacity:.08;transition:opacity .4s;display:flex;gap:.6em;align-items:baseline}
+.rline.on{opacity:1;animation:pop .4s}
+.rn{font-size:.6em;background:var(--gold);color:var(--ink);border-radius:50%;width:1.6em;height:1.6em;display:grid;place-items:center;flex:none}
+.rline:not(.on){filter:blur(14px);opacity:.25}
+.qtext .w:not(.on){filter:blur(10px)}

@@ -19,7 +19,7 @@ function defaultState(){return{teams:[
 function load(){try{const s=JSON.parse(localStorage.getItem('acs-v1'));if(s&&Array.isArray(s.teams)&&s.teams.length>=2)return s}catch(e){}return null}
 function save(){try{localStorage.setItem('acs-v1',JSON.stringify(S))}catch(e){}}
 let S=load()||defaultState();
-['used','usedF','usedC'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]});if(!S.played)S.played={};
+['used','usedF','usedC','usedR'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]});if(!S.played)S.played={};
 S.teams.forEach(t=>{if(!t.id)t.id=pid()});
 S.teams.forEach(t=>t.players.forEach(p=>{if(!p.id)p.id=pid();if(!p.age)p.age=AGE_FROM_TIER[p.tier]||30;if(!p.lvl)p.lvl=startLevel(p.age);p.lvl=Math.min(p.lvl,maxLevel(p.age));if(typeof p.streak!=='number')p.streak=0}));
 
@@ -204,6 +204,7 @@ const ROUNDS=[
  {id:'doors',emo:'🚪',name:'Advent Doors',desc:'Pick a door: questions, presents, Grinches and swaps. Wrong answers can be stolen!',go:()=>startDoors()},
  {id:'frosty',emo:'❄️',name:'Frosty Reveal',buzz:true,desc:'An emoji clue slowly defrosts. Buzz in early for more points.',go:()=>startFrosty()},
  {id:'code',emo:'🔐',name:'Code Breaker',desc:'Read the nonsense out loud and crack the real phrase. 60 seconds per team!',go:()=>startCode()},
+ {id:'riddle',emo:'🧩',name:'Riddle Me This',buzz:true,desc:'Three clues, one at a time. Buzz on the first clue for 30 points, the last for 10.',go:()=>startRiddle()},
  {id:'family',emo:'👨‍👩‍👧',name:'Family Secrets',desc:'Your own questions about the family. Add them in team setup.',go:()=>startFamily()},
  {id:'cracker',emo:'🧨',name:'Cracker Pass',desc:'Pass the cracker round your team, answering fast, before it goes BANG.',go:()=>startCracker()},
  {id:'lightning',emo:'⚡',name:'Lightning Buzz',buzz:true,desc:'90 seconds of rapid-fire buzzer questions.',go:()=>startLightning()},
@@ -484,6 +485,33 @@ function frostyItem(){const tok=newScreen(),it=FR.items[FR.k],n=S.teams.length,D
   remote({title:p.name+' ('+S.teams[i].name+') buzzed for '+v,sub:'Are they right?',secret:'Answer: '+it.a,buttons:[{id:'fy',label:'✔ Right',kind:'go',fn:right},{id:'fn',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  S.teams.forEach((_,i)=>$('#bz'+i).onclick=()=>hostBuzz(i));
  waiting()}
+
+// ---------- round: Riddle Me This ----------
+let RD=null;
+function startRiddle(){let pool=RIDDLES.filter(r=>!S.usedR.includes(r.a));if(pool.length<8){S.usedR=[];pool=RIDDLES}
+ RD={items:shuffle(pool).slice(0,8),k:0};riddleItem()}
+function riddleItem(){newScreen();const it=RD.items[RD.k],n=S.teams.length,frozen=new Set();let shown=0,tm=null,fin=false;S.usedR.push(it.a);save();
+ const pts=()=>[30,20,10][Math.max(0,shown-1)];
+ pub({round:'Riddle Me This',phase:'wait',who:null,msg:'Listen to the riddle…'});
+ $('#main').innerHTML=`${head('🧩 Riddle Me This')}<div class="sub">Riddle ${RD.k+1} of ${RD.items.length}. What am I?</div>
+ <div class="qcard"><div class="stakes" id="rst"></div><div class="riddle">${it.c.map((l,i)=>`<div class="rline" id="rl${i}"><span class="rn">${i+1}</span>${esc(l)}</div>`).join('')}</div>
+ <div class="tbar"><i id="rtbar" style="width:100%"></i></div><div class="panel" id="rp"></div></div>`;
+ const hostRemote=()=>remote({title:'🧩 Riddle '+(RD.k+1)+' · clue '+shown+' of 3',sub:it.c[shown-1]+' · worth '+pts(),secret:'Answer: '+it.a,buttons:[...hostBuzzButtons(frozen),...(shown<3?[{id:'nc'+shown,label:'Show the next clue',kind:'go',fn:showNext}]:[]),{id:'none',label:'Nobody knows – reveal',kind:'',fn:()=>reveal(null)}]});
+ const rearm=()=>armBuzzers({allowed:(p,ti)=>!frozen.has(ti),frozen:[...frozen],onWin});
+ function showNext(){if(fin)return;if(shown>=3)return reveal(null);$('#rl'+shown).classList.add('on');shown++;SFX.door();
+  $('#rst').innerHTML=`Clue ${shown} of 3 · right answer <b>+${pts()}</b> · wrong <b>−5</b> (no penalty for 8 and under)`;pub({msg:'Clue '+shown+' of 3: buzz if you know it!'});
+  tm&&tm.stop();tm=phaseTimer(12000,showNext,l=>{const b=$('#rtbar');if(b)b.style.width=(l/12000*100)+'%'});hostRemote()}
+ function onWin(p,ti){if(fin)return;tm&&tm.pause();const v=pts();$('#rp').innerHTML=winnerHTML(p,ti,'for '+v+' points');answerClock(5);
+  const right=()=>{award(ti,v);pflash(ti,v,p.id);SFX.right();splash('Correct!');reveal(ti)};
+  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();frozen.add(ti);
+   if(frozen.size>=n)return reveal(null);$('#rp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out of this riddle.</div>`;rearm();tm&&tm.resume();hostRemote()};
+  remote({title:p.name+' ('+S.teams[ti].name+') buzzed for '+v,sub:'What am I?',secret:'Answer: '+it.a,buttons:[{id:'y',label:'✔ Right (+'+v+')',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
+ function reveal(){if(fin)return;fin=true;tm&&tm.stop();disarm('reveal');pub({msg:'It was: '+it.a});it.c.forEach((_,i)=>$('#rl'+i).classList.add('on'));
+  const last=RD.k+1>=RD.items.length;
+  $('#rp').innerHTML=`<div class="answer">${esc(it.a)}</div><div class="row"><button class="big green" id="nx">${last?'Back to rounds':'Next riddle ➜'}</button></div>`;
+  const go=()=>{RD.k++;if(RD.k>=RD.items.length){S.played.riddle=true;save();toHub()}else riddleItem()};$('#nx').onclick=go;keyH=enterKey(go);
+  remote({title:'It was: '+it.a,sub:'Riddle '+(RD.k+1)+' of '+RD.items.length,buttons:[{id:'nx',label:last?'Back to rounds':'Next riddle ➜',kind:'go',fn:go}]})}
+ showNext();rearm()}
 
 // ---------- round: Lightning Buzz ----------
 function startLightning(){newScreen();pub({round:'Lightning Buzz',phase:'wait',who:null,msg:'90 seconds of rapid fire. Get ready!'});
