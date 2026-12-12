@@ -45,6 +45,7 @@ async function connect() {
   if (MODE === 'host') {
     C.on('state', (d, m) => { if (m.kind === 'h' && d) { ST = d; LAST = Date.now(); renderHost(); } });
     const hi = () => C.send('h', 'hhello', {});
+    C.on('whois', (d, m) => { if (m.kind === 'h') hi(); });
     C.onOpen(hi); hi();
     setInterval(() => { if (Date.now() - LAST > 40000) hi(); renderHost(); }, 5000);
     renderHost();
@@ -55,6 +56,7 @@ async function connect() {
       ST = d; LAST = Date.now(); render();
     });
     C.on('syncr', (d, m) => { if (m.kind === 'pub' && d && Array.isArray(d.r)) onSyncReply(d); });
+    C.on('whois', (d, m) => { if (m.kind === 'pub') hello(); });   // the TV restarted: check in again
     C.on('early', (d, m) => { if (m.kind === 'pub' && d && d.pid === PID) { earlyUntil = Date.now() + 1000; render(); setTimeout(render, 1050); } });
     const start = () => { hello(); syncClock(); };
     C.onOpen(start); start();

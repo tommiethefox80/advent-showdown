@@ -246,3 +246,11 @@ main{padding-bottom:3.5em}
 .anslist{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap;margin:.6em 0}
 .anslist .jchip{font-size:1.1em}
 .tans{font-size:1.1em;color:var(--gold);font-weight:700}
+.teamtabs{display:flex;gap:.8em;justify-content:center;flex-wrap:wrap}
+.teamtab{background:var(--card);border:2px solid var(--line);border-top:.4em solid var(--c);border-radius:.8em;padding:.6em 1em;min-width:12em;text-align:center;display:flex;flex-direction:column;gap:.2em}
+.teamtab span{font-size:.8em;opacity:.75}
+.teamtab.on{border-color:var(--c);box-shadow:0 0 1.2em var(--c)}
+.teamtab .joined{justify-content:center}
+.bigqr{display:flex;gap:1.5em;align-items:center;justify-content:center;margin:1em auto;background:linear-gradient(90deg,var(--c),transparent);border-radius:1em;padding:1em;max-width:40em;animation:pop .4s}
+.bigqr .qr{width:15em;height:15em}
+.bqt{font-size:2em;font-weight:900}

@@ -139,16 +139,21 @@ async function connectTV(){let saved={};try{saved=JSON.parse(localStorage.getIte
  RTC.on('bet',(d,m)=>{if(m.kind==='in')onBet(d,false)});
  RTC.on('answer',(d,m)=>{if(m.kind==='in')onAnswer(d)});
  RTC.on('betlock',(d,m)=>{if(m.kind==='in')onBet(d,true)});
- RTC.onStatus(()=>showCode());RTC.onOpen(()=>{pushPub(true);pushRemote()});
+ RTC.onStatus(()=>showCode());RTC.onOpen(()=>{pushPub(true);pushRemote();RTC.send('pub','whois',{});RTC.send('h','whois',{})});
  setInterval(()=>{pushPub(true);pushRemote()},30000);showCode();refreshLobby();pushPub(true);pushRemote()}
 function playURL(hash){const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'play.html'+(RT.dev?'?dev=1':'');return base+'#'+hash}
 function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){return ''}}
-function lobbyHTML(){if(!RTC)return `<div class="lobby" id="lobby"><div>📶 Connecting to the buzzer service…</div></div>`;
- return `<div class="lobbywrap" id="lobby"><h3 class="center">📱 Get your buzzer: scan <b>your own team's</b> code</h3>
- <div class="teamqrs">${S.teams.map((t,ti)=>{const ps=t.players.filter(p=>p.name);const tp=JOINED.has('T:'+t.id);
-  return `<div class="teamqr" style="--c:${col(ti)}"><div class="tqhead">${t.emoji} ${esc(t.name)}</div><div class="qr">${qrSvg(playURL('c='+CODE+'&t='+t.id))}</div>
-  <div class="joined">${ps.map(p=>`<span class="jchip ${JOINED.has(p.id)?'on':''}" style="--c:${col(ti)}">${JOINED.has(p.id)?'✓':'…'} ${esc(p.name)}</span>`).join('')}${tp?`<span class="jchip on" style="--c:${col(ti)}">✓ team phone</span>`:''}</div></div>`}).join('')}</div>
- <p class="center">Game code <span class="codechip">${CODE}</span> · <button class="ghost sm" onclick="toggleHostQR()">🎩 Host: show the host QR</button> ${HOSTON?'<span class="ok">Host connected ✓</span>':''}</p><div id="hostqr" class="center"></div></div>`}
+// One team's QR code at a time, so nobody scans the wrong team's code
+let QRSHOW=null;
+function lobbyHTML(){if(!RTC)return `<div class="lobbywrap" id="lobby"><div class="center">📶 Connecting to the buzzer service…</div></div>`;
+ const t=QRSHOW!=null?S.teams[QRSHOW]:null;if(QRSHOW!=null&&!t)QRSHOW=null;
+ const chips=(tt,ti)=>tt.players.filter(p=>p.name).map(p=>`<span class="jchip ${JOINED.has(p.id)?'on':''}" style="--c:${col(ti)}">${JOINED.has(p.id)?'✓':'…'} ${esc(p.name)}</span>`).join('')+(JOINED.has('T:'+tt.id)?`<span class="jchip on" style="--c:${col(ti)}">✓ team phone</span>`:'');
+ return `<div class="lobbywrap" id="lobby"><h3 class="center">📱 Get your buzzer: one team at a time</h3>
+ <div class="teamtabs">${S.teams.map((tt,ti)=>`<button class="teamtab ${QRSHOW===ti?'on':''}" style="--c:${col(ti)}" onclick="showTeamQR(${ti})"><b>${tt.emoji} ${esc(tt.name)}</b><span>${QRSHOW===ti?'showing code':'tap to show code'}</span><div class="joined">${chips(tt,ti)}</div></button>`).join('')}</div>
+ ${t?`<div class="bigqr" style="--c:${col(QRSHOW)}"><div class="qr">${qrSvg(playURL('c='+CODE+'&t='+t.id))}</div><div><div class="bqt">${t.emoji} ${esc(t.name)}</div><p>Only <b>${esc(t.name)}</b> scan this code now.</p><button class="ghost sm" onclick="showTeamQR(null)">Hide code</button></div></div>`
+  :`<p class="center">Or type the game code <span class="codechip">${CODE}</span> at <b>${esc(location.host)}/play</b> and pick your team.</p>`}
+ <p class="center"><button class="ghost sm" onclick="toggleHostQR()">🎩 Host: show the host QR</button> ${HOSTON?'<span class="ok">Host connected ✓</span>':''}</p><div id="hostqr" class="center"></div></div>`}
+function showTeamQR(ti){QRSHOW=ti;refreshLobby();if(typeof setupRemote==='function')setupRemote()}
 function refreshLobby(){const el=$('#lobby');if(el)el.outerHTML=lobbyHTML()}
 function toggleHostQR(){const el=$('#hostqr');if(!el)return;if(el.innerHTML){el.innerHTML='';return}
  el.innerHTML=`<div class="hostqr"><div class="qr small">${qrSvg(playURL('h='+CODE+'.'+HKEY))}</div><div>Scan with the <b>host's</b> phone only.<br>It shows the answers.<br><button class="ghost sm" onclick="toggleHostQR()">Hide</button></div></div>`}
@@ -239,7 +244,7 @@ function toHub(){newScreen();renderTrack(true);Music.stop();if(BZ)BZ.open=false;
  $('#main').innerHTML=`<h1 class="title">The Advent Calendar Showdown</h1><div class="sub">Choose the next round</div>
  <div class="center">${spotlight(ti,p,'next up')}</div>
  <div class="rounds">${ROUNDS.map((r,k)=>`<button class="rcard" data-k="${k}">${S.played[r.id]?'<span class="done">✔ played</span>':''}${r.buzz?'<span class="bz">📱 buzzers</span>':''}<div class="re">${r.emo}</div><b>${k+1}. ${r.name}</b><span>${r.desc}</span></button>`).join('')}</div>
- <div class="foot"><button class="ghost" onclick="renderSetup()">✏️ Teams, players &amp; phones</button><button class="ghost" onclick="renderMusic()">🎵 Music</button><button class="ghost" onclick="askReset()">🔄 New game</button></div><div id="rs" class="center" style="margin-top:.6em"></div>`;
+ <div class="foot"><button class="ghost" onclick="renderSetup()">📱 Join codes, teams &amp; players</button><button class="ghost" onclick="renderMusic()">🎵 Music</button><button class="ghost" onclick="askReset()">🔄 New game</button></div><div id="rs" class="center" style="margin-top:.6em"></div>`;
  document.querySelectorAll('.rcard').forEach(b=>b.onclick=()=>ROUNDS[+b.dataset.k].go());
  document.querySelector('.spot').style.margin='.2em auto 0';
  remote({title:'Choose the next round',sub:'Next up: '+p.name+' ('+S.teams[ti].name+')',buttons:[...ROUNDS.map((r,k)=>({id:'r:'+r.id,label:(k+1)+'. '+r.emo+' '+r.name+(S.played[r.id]?' ✔':''),kind:'round',fn:r.go})),{id:'setup',label:'✏️ Teams & phones (on TV)',kind:'',fn:renderSetup},{id:'reset',label:'🔄 New game…',kind:'',fn:()=>{askReset();remote({title:'Start a new game?',sub:'All scores go back to zero.',buttons:[{id:'yes',label:'Yes, reset scores',kind:'bad',fn:resetGame},{id:'no',label:'Cancel',kind:'',fn:toHub}]})}}]})}
@@ -258,7 +263,8 @@ function renderSetup(){newScreen();renderTrack(false);pub({phase:'lobby',round:'
  <p>One question per line, then a <b>|</b> and the answer. For multiple choice, add wrong answers after more <b>|</b> marks.</p>
  <textarea id="famText" placeholder="Who fell asleep during last year's Christmas film? | Grandad&#10;Who has the loudest sneeze? | Uncle Dave | Mum | Auntie Sue | Grandma" oninput="S.family=this.value;save()">${esc(S.family)}</textarea></details>
  <div class="err" id="err"></div><div class="center"><button class="ghost" onclick="renderMusic()">🎵 Music for Name That Intro</button> <button class="big" onclick="startGame()">🎄 Start the game</button></div>`;
- remote({title:'Setting up',sub:'Add teams and players on the TV. Players scan the QR code to join.',buttons:[{id:'start',label:'🎄 Start the game',kind:'go',fn:startGame}]})}
+ setupRemote()}
+function setupRemote(){remote({title:'Setting up',sub:'Show one team\'s QR code at a time on the TV, then start.',buttons:[...S.teams.map((t,i)=>({id:'qr'+i+'_'+QRSHOW,label:(QRSHOW===i?'✅ ':'📱 ')+'Show '+t.name+'\'s code',kind:'',color:col(i),fn:()=>showTeamQR(i)})),{id:'qrh'+QRSHOW,label:'Hide codes',kind:'',fn:()=>showTeamQR(null)},{id:'start',label:'🎄 Start the game',kind:'go',fn:startGame}]})}
 function setAge(i,j,v,el){const p=S.teams[i].players[j];v=Math.max(1,Math.min(110,parseInt(v,10)||0));if(!v)return;p.age=v;p.lvl=startLevel(v);p.streak=0;save();pushPub();if(el&&el.nextElementSibling)el.nextElementSibling.textContent=LV[p.lvl].name}
 function cycleEmo(i){const t=S.teams[i];t.emoji=EMOJIS[(EMOJIS.indexOf(t.emoji)+1)%EMOJIS.length];save();renderSetup()}
 function addTeam(){const i=S.teams.length;S.teams.push({id:pid(),name:['Team Reindeer','Team Elves','Team Snowmen','Team Penguins'][i]||'Team '+(i+1),emoji:EMOJIS[i+2],score:0,pIdx:0,players:[newPlayer('',30)]});save();renderSetup()}
@@ -268,7 +274,7 @@ function delPlayer(i,j){S.teams[i].players.splice(j,1);save();renderSetup()}
 function startGame(){S.teams.forEach(t=>{t.players=t.players.filter(p=>p.name.trim());t.name=t.name.trim()||'Team';if(typeof t.score!=='number')t.score=0;if(typeof t.pIdx!=='number')t.pIdx=0});
  const noAge=S.teams.flatMap(t=>t.players).find(p=>!(+p.age>0));if(noAge){renderSetup();$('#err').textContent=`Please give ${noAge.name} an age.`;return}
  const bad=S.teams.find(t=>!t.players.length);if(bad){renderSetup();$('#err').textContent=`${bad.name} needs at least one named player.`;return}
- save();ac();SFX.jingle();toHub()}
+ S.started=true;save();ac();SFX.jingle();toHub()}
 
 // ---------- music setup (Name That Intro) ----------
 async function refreshMusicTable(){const box=$('#mlist');if(!box)return;const songs=await Music.list();const used=songs.filter(s=>s.use).length;
@@ -632,4 +638,6 @@ startDoors=turnRound('Advent Doors',startDoors);startCode=turnRound('Code Breake
 
 
 // ---------- boot ----------
-renderSetup();connectTV();
+// A refresh rejoins the same game code (saved in this browser) and, once a game has started, returns to the rounds screen
+if(S.started)toHub();else renderSetup();
+connectTV();
