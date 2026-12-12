@@ -205,3 +205,11 @@ body.remote-mode{font-size:17px}body.remote-mode #snow{opacity:.4}body.remote-mo
 .mtable .yr{width:5em}.mtable .st{width:4.5em}.mtable .missing{border-color:#ff8a8a}
 #rcode{font-size:.75em}
 main{padding-bottom:3.5em}
+.lobbywrap{background:rgba(255,209,102,.08);border:1px solid rgba(255,209,102,.4);border-radius:1em;padding:.8em 1.2em;margin:0 auto 1em;max-width:64em}
+.lobbywrap h3{margin:.1em 0 .6em;color:var(--gold)}
+.teamqrs{display:flex;gap:1em;justify-content:center;flex-wrap:wrap}
+.teamqr{background:var(--card);border-top:.4em solid var(--c);border-radius:.8em;padding:.6em;width:13em;text-align:center}
+.tqhead{font-weight:900;margin-bottom:.4em}
+.teamqr .qr{margin:0 auto;width:10em;height:10em}
+.teamqr .joined{justify-content:center}
+.hostqr{justify-content:center}

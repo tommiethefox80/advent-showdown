@@ -3,7 +3,7 @@
 A family Christmas quiz show for the TV. Players buzz in on their own phones, the host runs the game from their phone, and the TV shows everything.
 
 - **TV** (`/`): a laptop plugged into the TV runs the game and keeps the scores.
-- **Players** (`/play`): scan the QR code on the TV, tap your name, and your phone becomes a buzzer.
+- **Players** (`/play`): each team has its own QR code on the TV. Scan your team's code and tap your name (or choose "shared team phone"). The phone then only buzzes for that team.
 - **Host** (`/play.html#h=…`): scan the host QR code on the TV. The host sees the answers and the control buttons.
 
 The full rules are in the "How to play" doc.

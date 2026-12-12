@@ -24,3 +24,4 @@ main{padding:.8em}
 .flash{position:fixed;inset:0;display:grid;place-items:center;font-size:4.5em;font-weight:900;pointer-events:none;animation:splash 1.7s forwards}
 .flash.good{color:#7fffb2}.flash.bad{color:#ff7b84}.flash.meh{color:#ccc}
 .codein{width:100%;font-size:2.2em;text-align:center;letter-spacing:.25em;font-family:monospace;text-transform:uppercase}
+.rbtn.pick.shared{border-style:dashed}.rbtn.pick.shared small{font-weight:400;opacity:.8}

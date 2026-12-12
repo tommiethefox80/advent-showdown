@@ -20,6 +20,7 @@ function load(){try{const s=JSON.parse(localStorage.getItem('acs-v1'));if(s&&Arr
 function save(){try{localStorage.setItem('acs-v1',JSON.stringify(S))}catch(e){}}
 let S=load()||defaultState();
 ['used','usedF','usedC'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]});if(!S.played)S.played={};
+S.teams.forEach(t=>{if(!t.id)t.id=pid()});
 S.teams.forEach(t=>t.players.forEach(p=>{if(!p.id)p.id=pid();if(!p.age)p.age=AGE_FROM_TIER[p.tier]||30;if(!p.lvl)p.lvl=startLevel(p.age);p.lvl=Math.min(p.lvl,maxLevel(p.age));if(typeof p.streak!=='number')p.streak=0}));
 
 // ---------- helpers ----------
@@ -66,12 +67,13 @@ function onAct(d){if(!d||typeof d.id!=='string')return;ac();
 
 // Public state: what every phone sees (round, buzzer phase, scores, roster)
 let PUB={phase:'lobby',round:'',qid:0,armAt:0,maxAge:0,frozen:[],locked:[],who:null,msg:'',flash:null},PUBLAST='',FLASHK=0;
-function pubData(){return{...PUB,now:Date.now(),teams:S.teams.map((t,i)=>({n:cut(t.name,24),e:t.emoji,s:t.score,c:col(i)})),
+function pubData(){return{...PUB,now:Date.now(),teams:S.teams.map((t,i)=>({id:t.id,n:cut(t.name,24),e:t.emoji,s:t.score,c:col(i)})),
  roster:S.teams.flatMap((t,ti)=>t.players.filter(p=>p.name).map(p=>({id:p.id,n:cut(p.name,20),t:ti,a:p.age})))}}
 function pushPub(force){if(!RTC)return;const d=pubData();const k=JSON.stringify({...d,now:0});if(!force&&k===PUBLAST)return;PUBLAST=k;RTC.send('pub','state',d)}
 function pub(patch){Object.assign(PUB,patch);pushPub()}
 function pflash(ti,pts,pid){PUB.flash={k:++FLASHK,ti,pts,pid:pid||null};pushPub()}
-function playerById(id){for(let ti=0;ti<S.teams.length;ti++){const p=S.teams[ti].players.find(x=>x.id===id);if(p)return{p,ti}}return null}
+// A shared team phone uses the id 'T:<team id>' and buzzes for the whole team (no age head start)
+function playerById(id){if(typeof id==='string'&&id.startsWith('T:')){const ti=S.teams.findIndex(t=>'T:'+t.id===id);return ti<0?null:{p:{id,name:S.teams[ti].name,age:99,shared:true},ti}}for(let ti=0;ti<S.teams.length;ti++){const p=S.teams[ti].players.find(x=>x.id===id);if(p)return{p,ti}}return null}
 
 // ---------- buzzers ----------
 // Younger players' buzzers switch on early
@@ -117,11 +119,11 @@ async function connectTV(){let saved={};try{saved=JSON.parse(localStorage.getIte
 function playURL(hash){const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'play.html'+(RT.dev?'?dev=1':'');return base+'#'+hash}
 function qrSvg(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){return ''}}
 function lobbyHTML(){if(!RTC)return `<div class="lobby" id="lobby"><div>📶 Connecting to the buzzer service…</div></div>`;
- const all=S.teams.flatMap((t,ti)=>t.players.filter(p=>p.name).map(p=>({p,ti})));
- return `<div class="lobby" id="lobby"><div class="qr">${qrSvg(playURL('c='+CODE))}</div><div class="lobbytext">
- <h3>📱 Players: scan to get your buzzer</h3><p>Or open <b>${esc(location.host)}/play</b> and enter <span class="codechip">${CODE}</span>, then tap your name.</p>
- <div class="joined">${all.map(({p,ti})=>`<span class="jchip ${JOINED.has(p.id)?'on':''}" style="--c:${col(ti)}">${JOINED.has(p.id)?'✓':'…'} ${esc(p.name)}</span>`).join('')}</div>
- <p><button class="ghost sm" onclick="toggleHostQR()">🎩 Host: show the host QR</button> ${HOSTON?'<span class="ok">Host connected ✓</span>':''}</p><div id="hostqr"></div></div></div>`}
+ return `<div class="lobbywrap" id="lobby"><h3 class="center">📱 Get your buzzer: scan <b>your own team's</b> code</h3>
+ <div class="teamqrs">${S.teams.map((t,ti)=>{const ps=t.players.filter(p=>p.name);const tp=JOINED.has('T:'+t.id);
+  return `<div class="teamqr" style="--c:${col(ti)}"><div class="tqhead">${t.emoji} ${esc(t.name)}</div><div class="qr">${qrSvg(playURL('c='+CODE+'&t='+t.id))}</div>
+  <div class="joined">${ps.map(p=>`<span class="jchip ${JOINED.has(p.id)?'on':''}" style="--c:${col(ti)}">${JOINED.has(p.id)?'✓':'…'} ${esc(p.name)}</span>`).join('')}${tp?`<span class="jchip on" style="--c:${col(ti)}">✓ team phone</span>`:''}</div></div>`}).join('')}</div>
+ <p class="center">Game code <span class="codechip">${CODE}</span> · <button class="ghost sm" onclick="toggleHostQR()">🎩 Host: show the host QR</button> ${HOSTON?'<span class="ok">Host connected ✓</span>':''}</p><div id="hostqr" class="center"></div></div>`}
 function refreshLobby(){const el=$('#lobby');if(el)el.outerHTML=lobbyHTML()}
 function toggleHostQR(){const el=$('#hostqr');if(!el)return;if(el.innerHTML){el.innerHTML='';return}
  el.innerHTML=`<div class="hostqr"><div class="qr small">${qrSvg(playURL('h='+CODE+'.'+HKEY))}</div><div>Scan with the <b>host's</b> phone only.<br>It shows the answers.<br><button class="ghost sm" onclick="toggleHostQR()">Hide</button></div></div>`}
@@ -232,7 +234,7 @@ function renderSetup(){newScreen();renderTrack(false);pub({phase:'lobby',round:'
  remote({title:'Setting up',sub:'Add teams and players on the TV. Players scan the QR code to join.',buttons:[{id:'start',label:'🎄 Start the game',kind:'go',fn:startGame}]})}
 function setAge(i,j,v,el){const p=S.teams[i].players[j];v=Math.max(1,Math.min(110,parseInt(v,10)||0));if(!v)return;p.age=v;p.lvl=startLevel(v);p.streak=0;save();pushPub();if(el&&el.nextElementSibling)el.nextElementSibling.textContent=LV[p.lvl].name}
 function cycleEmo(i){const t=S.teams[i];t.emoji=EMOJIS[(EMOJIS.indexOf(t.emoji)+1)%EMOJIS.length];save();renderSetup()}
-function addTeam(){const i=S.teams.length;S.teams.push({name:['Team Reindeer','Team Elves','Team Snowmen','Team Penguins'][i]||'Team '+(i+1),emoji:EMOJIS[i+2],score:0,pIdx:0,players:[newPlayer('',30)]});save();renderSetup()}
+function addTeam(){const i=S.teams.length;S.teams.push({id:pid(),name:['Team Reindeer','Team Elves','Team Snowmen','Team Penguins'][i]||'Team '+(i+1),emoji:EMOJIS[i+2],score:0,pIdx:0,players:[newPlayer('',30)]});save();renderSetup()}
 function delTeam(i){S.teams.splice(i,1);S.turnTeam=0;save();renderSetup()}
 function addPlayer(i){S.teams[i].players.push(newPlayer('',30));save();renderSetup();const ins=document.querySelectorAll('.tcard')[i].querySelectorAll('.prow input:not(.agein)');ins[ins.length-1].focus()}
 function delPlayer(i,j){S.teams[i].players.splice(j,1);save();renderSetup()}
@@ -343,7 +345,7 @@ function crackerRun(){const tok=newScreen(),ti=CR.order[CR.k],team=S.teams[ti],f
 function phaseTimer(ms,onEnd,onTick){let left=ms,last=performance.now(),run=true,done=false;const tok=SCR;
  const loop=()=>{if(done||tok!==SCR)return;const now=performance.now();if(run)left-=now-last;last=now;onTick&&onTick(Math.max(0,left));if(left<=0){done=true;onEnd();return}requestAnimationFrame(loop)};
  requestAnimationFrame(loop);return{pause(){run=false},resume(){run=true;last=performance.now()},stop(){done=true}}}
-function winnerHTML(p,ti,extra){return `<div class="winner" style="--c:${col(ti)}"><span class="wemo">${S.teams[ti].emoji}</span><div><div class="wname">${esc(p.name)}</div><div>${esc(S.teams[ti].name)}${extra?' · '+extra:''}</div></div><div class="wclock" id="wclock">5</div></div>`}
+function winnerHTML(p,ti,extra){return `<div class="winner" style="--c:${col(ti)}"><span class="wemo">${S.teams[ti].emoji}</span><div><div class="wname">${esc(p.name)}</div><div>${esc(p.shared?'Shared team phone':S.teams[ti].name)}${extra?' · '+extra:''}</div></div><div class="wclock" id="wclock">5</div></div>`}
 function answerClock(sec){const tok=SCR;let n=sec;const iv=setInterval(()=>{const el=$('#wclock');if(tok!==SCR||!el){clearInterval(iv);return}n--;if(n<=0){el.textContent='⏰';clearInterval(iv)}else{el.textContent=n;if(n<=3)SFX.tick()}},1000)}
 const chime=()=>[1568,2093,2637].forEach((f,i)=>tone(f,i*.09,.5,'sine',.12));
 // Teams that can't buzz: frozen ones, plus (for Little Elves) teams with nobody young enough

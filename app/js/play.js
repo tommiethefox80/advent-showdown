@@ -12,7 +12,12 @@ else CODE = String(H.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 let C = null, ST = null, LAST = 0, OFFSET = 0, BEST = 1e9, PID = null, pressedQ = 0, earlyUntil = 0, lastFlash = -1, liveTimer = null, buzzedVib = 0;
 const T0 = {};
-try { PID = localStorage.getItem('acs-pid-' + CODE); } catch (e) { }
+// A phone belongs to one team: it joins through that team's QR code (#c=CODE&t=TEAMID)
+let TEAM = String(H.get('t') || '').replace(/[^a-z0-9]/g, '');
+try {
+  if (TEAM) localStorage.setItem('acs-team-' + CODE, TEAM); else TEAM = localStorage.getItem('acs-team-' + CODE) || '';
+  PID = localStorage.getItem('acs-pid-' + CODE);
+} catch (e) { }
 
 function screen(html) { $('#main').innerHTML = html; }
 
@@ -75,13 +80,29 @@ function onSyncReply(d) {
 const tvNow = () => Date.now() + OFFSET;
 
 // ---------- player ----------
-function me() { return ST && Array.isArray(ST.roster) ? ST.roster.find(p => p.id === PID) : null; }
+function teamIdx() { return ST && Array.isArray(ST.teams) ? ST.teams.findIndex(t => t.id === TEAM) : -1; }
+function me() {
+  if (!ST || !Array.isArray(ST.roster)) return null;
+  const ti = teamIdx();
+  if (PID && PID.startsWith('T:')) return ti >= 0 && PID === 'T:' + TEAM ? { id: PID, n: ST.teams[ti].n + ' (team phone)', t: ti, a: 99 } : null;
+  const p = ST.roster.find(x => x.id === PID);
+  return p && p.t === ti ? p : null;   // only names from this phone's own team
+}
+function pickTeam() {
+  screen(`<div class="rm"><h1 class="title">Which team are you on?</h1><p class="sub">This phone will only buzz for that team.</p>
+  ${(ST.teams || []).map(t => `<button class="rbtn pick" style="--bc:${okColor(t.c)}" data-team="${esc(t.id)}">${esc(t.e)} ${esc(t.n)}</button>`).join('')}</div>`);
+  document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => {
+    TEAM = b.dataset.team; try { localStorage.setItem('acs-team-' + CODE, TEAM); } catch (e) { } render();
+  });
+}
 function pickName() {
-  const teams = ST.teams || [];
-  screen(`<div class="rm"><h1 class="title">Who are you?</h1><p class="sub">Tap your name to get your buzzer.</p>
-  ${teams.map((t, ti) => `<div class="pickteam" style="--c:${okColor(t.c)}"><div class="pthead">${esc(t.e)} ${esc(t.n)}</div>
-   ${(ST.roster || []).filter(p => p.t === ti).map(p => `<button class="rbtn pick" data-pid="${esc(p.id)}">${esc(p.n)}</button>`).join('')}</div>`).join('')}
-  <p class="center"><small>Not on the list? Ask the host to add you on the TV.</small></p></div>`);
+  const ti = teamIdx(); if (ti < 0) return pickTeam();
+  const t = ST.teams[ti];
+  screen(`<div class="rm"><div class="pickteam" style="--c:${okColor(t.c)}"><div class="pthead">${esc(t.e)} ${esc(t.n)}</div>
+   <p class="sub">Who's using this phone?</p>
+   ${(ST.roster || []).filter(p => p.t === ti).map(p => `<button class="rbtn pick" data-pid="${esc(p.id)}">${esc(p.n)}</button>`).join('')}
+   <button class="rbtn pick shared" data-pid="T:${esc(t.id)}">📱 Shared team phone<br><small>buzzes for the whole team</small></button></div>
+  <p class="center"><small>Not on the list? Ask the host to add you on the TV. Wrong team? Scan your own team's code on the TV.</small></p></div>`);
   document.querySelectorAll('[data-pid]').forEach(b => b.onclick = () => {
     PID = b.dataset.pid; try { localStorage.setItem('acs-pid-' + CODE, PID); } catch (e) { }
     hello(); wake(); render();
@@ -106,7 +127,8 @@ function render() {
     else if (wait > 0) { cls = 'ready'; body = `<button class="buzz notyet" id="bz">Get ready…</button>`; liveTimer = setTimeout(render, wait + 10); }
     else { cls = 'live'; body = `<button class="buzz" id="bz">BUZZ!</button>`; }
   } else if (ph === 'answering') {
-    const w = (ST.roster || []).find(p => p.id === ST.who), wt = w ? (ST.teams || [])[w.t] || {} : {};
+    const wti = typeof ST.who === 'string' && ST.who.startsWith('T:') ? (ST.teams || []).findIndex(t => 'T:' + t.id === ST.who) : -1;
+    const w = wti >= 0 ? { n: ST.teams[wti].n, t: wti } : (ST.roster || []).find(p => p.id === ST.who), wt = w ? (ST.teams || [])[w.t] || {} : {};
     if (ST.who === PID) { cls = 'won'; body = `<div class="bigicon">🎤</div><div class="bstate">You're in!</div><div class="bsub">Answer out loud now</div>`; if (buzzedVib !== ST.qid) { buzzedVib = ST.qid; try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { } } }
     else if (w && w.t === m.t) { cls = 'team'; body = `<div class="bigicon">🤞</div><div class="bstate">${esc(w.n)} is answering</div><div class="bsub">for your team</div>`; }
     else { cls = 'beaten'; body = `<div class="bigicon">😮</div><div class="bstate">Beaten by ${esc(w ? w.n : 'someone')}</div><div class="bsub">${esc(wt.e || '')} ${esc(wt.n || '')}</div>`; }
