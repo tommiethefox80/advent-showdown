@@ -38,7 +38,17 @@ function lvlBadge(p){if(!p||!p.lvl)return '';return `<span class="tier">age ${es
 function spotlight(ti,p,msg){const t=S.teams[ti];return `<div class="spot" style="--c:${col(ti)}"><span class="spemo">${t.emoji}</span><div><div class="spname">${esc(p.name)} ${lvlBadge(p)}</div><div class="spteam">${esc(t.name)}${msg?' · '+msg:''}</div></div></div>`}
 function currentTurn(){const ti=S.turnTeam%S.teams.length,t=S.teams[ti];return{ti,t,p:t.players[t.pIdx%t.players.length]}}
 function advance(){const t=S.teams[S.turnTeam%S.teams.length];t.pIdx++;S.turnTeam=(S.turnTeam+1)%S.teams.length;save();renderTrack()}
-function award(ti,pts){if(!pts)return;S.teams[ti].score+=pts;logAward(ti,pts);save();renderTrack();scorePop(ti,pts);pushRemote();pushPub()}
+function award(ti,pts){if(!pts)return;S.teams[ti].score+=pts;logAward(ti,pts);save();renderTrack();scorePop(ti,pts);pushRemote();pushPub();leadCheck()}
+// ---------- stats for the awards ceremony ----------
+function stats(){if(!S.stats)S.stats={p:{},steals:{},best:null};return S.stats}
+function statP(p,ok){if(!p||!p.id)return;const st=stats();const x=st.p[p.id]||(st.p[p.id]={r:0,w:0});ok?x.r++:x.w++;save()}
+function statSteal(ti){const t=S.teams[ti];if(!t)return;const st=stats();st.steals[t.id]=(st.steals[t.id]||0)+1;save()}
+// ---------- lead changes ----------
+let LEADER=null;
+function leaderNow(){const m=Math.max(...S.teams.map(t=>t.score));const top=S.teams.filter(t=>t.score===m);return top.length===1&&m>0?S.teams.indexOf(top[0]):-1}
+function leadCheck(){const L=leaderNow();if(L<0||S.teams.length<2)return;
+ if(LEADER!==null&&L!==LEADER){const t=S.teams[L];setTimeout(()=>{if(leaderNow()!==L)return;band('👑 '+t.emoji+' '+t.name+' take the lead!','','#ca8a04',2000);SFX.up()},2100)}
+ LEADER=L}
 function splash(text,color,big){if(!big)return band(text,'',color||'#ffd166');$('#splash').innerHTML=`<div style="--sc:${color||'#ffd166'}">${text}</div>`}
 // Right/wrong: a coloured band across the top of the TV plus a glow round the edge. It never sits over the question.
 let BANDT=null;
@@ -215,7 +225,7 @@ function renderTrack(show){const tr=$('#track');if(show===false){tr.style.displa
  if(show===true){tr.style.display='';document.body.classList.add('withbar')}
  const act=S.turnTeam%S.teams.length,top=Math.max(GOAL,...S.teams.map(t=>t.score));
  tr.innerHTML=`<div class="sbhead">🎅 Race to ${GOAL}</div>`+S.teams.map((t,i)=>{const pct=Math.max(0,Math.min(t.score,top))/top;
-  return `<div class="lane ${i===act?'active':''}" style="--c:${col(i)}"><div class="lname">${t.emoji} ${esc(t.name)}</div><div class="lscore">${t.score}</div><div class="road"><div class="fill" style="width:${(pct*100).toFixed(1)}%"></div></div><div class="adj"><button onclick="award(${i},-5)" title="Take 5 points">−5</button><button onclick="award(${i},5)" title="Give 5 points">+5</button></div></div>`}).join('');fitSoon()}
+  const lead=leaderNow()===i;return `<div class="lane ${i===act?'active':''} ${lead?'leader':''}" style="--c:${col(i)}"><div class="lname">${lead?'👑 ':''}${t.emoji} ${esc(t.name)}</div><div class="lscore">${t.score}</div><div class="road"><div class="fill" style="width:${(pct*100).toFixed(1)}%"></div></div><div class="adj"><button onclick="award(${i},-5)" title="Take 5 points">−5</button><button onclick="award(${i},5)" title="Give 5 points">+5</button></div></div>`}).join('');fitSoon()}
 // ---------- fit the TV screen: shrink the round's content until nothing needs scrolling ----------
 let FITQ=0;
 function fitSoon(){if(FITQ)return;FITQ=requestAnimationFrame(()=>{FITQ=0;fitMain()})}
@@ -244,10 +254,10 @@ function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.ind
  const choose=i=>{if(over)return;if(i===-1){if(phase!=='steal')return;ac();SFX.wrong();pflash(who,0,null,false);return missed(`${teamTag(who)} passed. `)}
   if(!btns[i]||btns[i].disabled)return;ac();
   if(i===ci){const main1=phase==='main',pts=main1?o.win:o.stealPts;award(who,pts);SFX.right();pflash(who,pts,null,true,o.auto);verdict(true,(main1?'':'Stolen! ')+tname(who)+' +'+pts,o.auto);
-   const lv=main1?adapt(o.pl,true):null;
+   const lv=main1?adapt(o.pl,true):null;if(main1)statP(o.pl,true);else statSteal(who);
    $('#qmsg').innerHTML=`${teamTag(who)} +${pts} points.${levelMsg(lv)}`;end({correct:true,by:who,stolen:!main1,lv})}
   else{btns[i].classList.add('wrong');btns[i].disabled=true;SFX.wrong();
-   if(phase==='main'){const lv=adapt(o.pl,false);if(o.lose)award(o.ti,-o.lose);pflash(o.ti,-(o.lose||0),null,false,o.auto);
+   if(phase==='main'){const lv=adapt(o.pl,false);statP(o.pl,false);if(o.lose)award(o.ti,-o.lose);pflash(o.ti,-(o.lose||0),null,false,o.auto);
     const lost=o.lose?`${teamTag(o.ti)} loses ${o.lose}. `:'';
     if(o.steal&&n>1){sq=shuffle(S.teams.map((_,k)=>k).filter(k=>k!==o.ti));phase='steal';verdict(false,'🎲 '+tname(sq[0])+' can steal!');stealTo(lost+levelMsg(lv))}
     else{verdict(false,'It was '+o.q.a,o.auto);$('#qmsg').innerHTML=`${lost}The answer was <b>${esc(o.q.a)}</b>.${levelMsg(lv)}`;end({correct:false,lv})}}
@@ -274,7 +284,7 @@ function askOpen(o){const main=$('#main'),n=S.teams.length,sp=Math.max(5,Math.ro
  const ask=()=>{const pts=main1?o.points:sp;
   $('#op').innerHTML=main1?`<div>${teamTag(who)}, answer out loud!</div>`:`<div>${teamTag(who)} can steal it for ${pts} points!${sq.length?` <small>(then ${sq.map(teamTag).join(', ')})</small>`:''}</div>`;
   if(!main1)focus(who,'Steal!',o.q);
-  const yes=()=>{award(who,pts);SFX.right();pflash(who,pts,null,true);verdict(true,(main1?'':'Stolen! ')+tn(who)+' +'+pts);reveal(`${teamTag(who)} +${pts}`)};
+  const yes=()=>{award(who,pts);SFX.right();pflash(who,pts,null,true);if(!main1)statSteal(who);verdict(true,(main1?'':'Stolen! ')+tn(who)+' +'+pts);reveal(`${teamTag(who)} +${pts}`)};
   const no=()=>{SFX.wrong();pflash(who,0,null,false);if(sq.length){main1=false;who=sq.shift();verdict(false,'🎲 '+tn(who)+' can steal!');ask()}else{verdict(false,'It was '+o.a);reveal(n>1?'Nobody got it!':'Not this time!')}};
   keyH=e=>{if(e.key==='y')yes();if(e.key==='n')no()};
   remote({title:o.q,sub:(main1?'':'STEAL! ')+S.teams[who].name+' answering. Were they right?',secret:'Answer: '+o.a,buttons:[{id:'y'+who,label:'✔ Right (+'+pts+')',kind:'go',fn:yes},{id:'n'+who,label:sq.length?'✘ Wrong, pass to '+S.teams[sq[0]].name:'✘ Wrong, show the answer',kind:'bad',fn:no}]})};
@@ -292,10 +302,29 @@ const ROUNDS=[
  {id:'cracker',emo:'🧨',name:'Cracker Pass',desc:'Pass the cracker round your team, answering fast, before it goes BANG.',go:()=>startCracker()},
  {id:'lightning',emo:'⚡',name:'Lightning Buzz',buzz:true,desc:'90 seconds of rapid-fire buzzer questions.',go:()=>startLightning()},
  {id:'final',emo:'🎅',name:"Santa's Wager",desc:'The final! Bet your points on one last question.',go:()=>startFinal()}];
-function toHub(){newScreen();renderTrack(true);Music.stop();if(BZ)BZ.open=false;pub({phase:'wait',round:'',who:null,msg:'Next round coming up…'});const {ti,p}=currentTurn();
+let RSNAP=null;
+// Coming back to the rounds after a round shows that round's results first
+function toHub(){if(RSNAP){const r=RSNAP;RSNAP=null;const gain=S.teams.map((t,i)=>t.score-(r.sc[t.id]||0));if(gain.some(g=>g))return roundSummary(r,gain)}hubScreen()}
+function nextRound(){return ROUNDS.find(r=>!S.played[r.id]&&r.id!=='final')||(!S.played.final?ROUNDS.find(r=>r.id==='final'):null)}
+function leadLine(){const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);if(r.length<2)return '';
+ const d=r[0].t.score-r[1].t.score;return d===0?'🤝 Neck and neck at the top!':`👑 ${teamTag(r[0].i)} lead by <b>${d}</b>`}
+function roundSummary(r,gain){newScreen();renderTrack(true);const max=Math.max(1,...gain.map(Math.abs));
+ const bi=gain.indexOf(Math.max(...gain)),st=stats();if(gain[bi]>0&&(!st.best||gain[bi]>st.best.pts)){st.best={tid:S.teams[bi].id,pts:gain[bi],round:r.name};save()}
+ const rows=S.teams.map((t,i)=>({t,i,g:gain[i]})).sort((a,b)=>b.g-a.g);const nx=nextRound();
+ $('#main').innerHTML=`${head(r.emo+' '+r.name)}<div class="info"><h2 class="htitle">Round results</h2><div class="rsum">${rows.map((x,k)=>`<div class="rsrow" style="--c:${col(x.i)}"><span class="rsname">${k===0&&x.g>0?'🌟 ':''}${x.t.emoji} ${esc(x.t.name)}</span><div class="rsbar"><i data-w="${Math.max(0,x.g)/max*100}"></i></div><b class="rsg ${x.g<0?'neg':''}" data-v="${x.g}">0</b><span class="rstot">total ${x.t.score}</span></div>`).join('')}</div>
+ <div class="infotext">${leadLine()}</div>${nx?`<div class="sub">Up next: <b>${nx.emo} ${nx.name}</b></div>`:''}
+ <div class="row center"><button class="ghost" id="hub">☰ Rounds</button>${nx?`<button class="big green" id="nx">▶ ${esc(nx.name)}</button>`:''}</div></div>`;
+ SFX.fanfare();
+ requestAnimationFrame(()=>{document.querySelectorAll('.rsbar i').forEach(b=>b.style.width=b.dataset.w+'%');
+  document.querySelectorAll('.rsg').forEach(el=>{const v=+el.dataset.v,t0=performance.now();const f=()=>{const k=Math.min(1,(performance.now()-t0)/1200),n=Math.round(v*k);el.textContent=(n>0?'+':'')+n;if(k<1&&el.isConnected)requestAnimationFrame(f)};f()})});
+ const goNext=()=>roundIntro(nx);$('#hub').onclick=hubScreen;if(nx){$('#nx').onclick=goNext;keyH=enterKey(goNext)}else keyH=enterKey(hubScreen);
+ const lead=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score)[0];
+ pub({phase:'wait',round:'',who:null,msg:'Round over! '+r.name+' results are on the TV'});
+ remote({title:'Round results: '+r.name,sub:rows.map(x=>x.t.name+' '+(x.g>0?'+':'')+x.g).join(' · '),buttons:[...(nx?[{id:'nx',label:'▶ Next: '+nx.name,kind:'go',fn:goNext}]:[]),{id:'hub',label:'☰ Rounds',kind:'',fn:hubScreen}]})}
+function hubScreen(){newScreen();renderTrack(true);Music.stop();if(BZ)BZ.open=false;pub({phase:'wait',round:'',who:null,msg:'Next round coming up…'});const {ti,p}=currentTurn();
  $('#main').innerHTML=`<h1 class="title">The Advent Calendar Showdown</h1><div class="sub">Choose the next round</div>
  <div class="center">${spotlight(ti,p,'next up')}</div>
- <div class="rounds">${ROUNDS.map((r,k)=>`<button class="rcard" data-k="${k}">${S.played[r.id]?'<span class="done">✔ played</span>':''}${r.buzz?'<span class="bz">📱 buzzers</span>':''}<div class="re">${r.emo}</div><b>${k+1}. ${r.name}</b><span>${r.desc}</span></button>`).join('')}</div>
+ <div class="rounds">${ROUNDS.map((r,k)=>`<button class="rcard ${nextRound()===r?'next':''}" data-k="${k}">${nextRound()===r?'<span class="nxt">UP NEXT</span>':''}${S.played[r.id]?'<span class="done">✔ played</span>':''}${r.buzz?'<span class="bz">📱 buzzers</span>':''}<div class="re">${r.emo}</div><b>${k+1}. ${r.name}</b><span>${r.desc}</span></button>`).join('')}</div>
  <div class="foot"><button class="ghost" onclick="howTo(0)">📖 How to play</button><button class="ghost" onclick="renderSetup()">📱 Join codes, teams &amp; players</button><button class="ghost" onclick="renderMusic()">🎵 Music</button><button class="ghost" onclick="askReset()">🔄 New game</button></div><div id="rs" class="center" style="margin-top:.6em"></div>`;
  document.querySelectorAll('.rcard').forEach(b=>b.onclick=()=>roundIntro(ROUNDS[+b.dataset.k]));
  document.querySelector('.spot').style.margin='.2em auto 0';
@@ -338,11 +367,11 @@ function roundIntro(r){newScreen();renderTrack(true);const rules=ROUND_RULES[r.i
  pub({phase:'wait',round:r.name,who:null,msg:'Next round: '+r.name});
  $('#main').innerHTML=`${head(r.emo+' '+r.name)}<div class="howto"><div class="bigemo">${r.emo}</div><h2 class="htitle">How this round works</h2><ul class="hlist">${rules.map(x=>`<li>${x}</li>`).join('')}</ul>${turns?'<div class="dice" id="dice"></div>':''}
  <div class="row center"><button class="ghost" onclick="toHub()">◀ Rounds</button> <button class="big green" id="rgo">▶ Start the round</button></div></div>`;
- const go=()=>{keyH=null;if(turns){S.turnTeam=first;save();renderTrack()}r.go()};$('#rgo').onclick=go;keyH=enterKey(go);
+ const go=()=>{keyH=null;if(turns){S.turnTeam=first;save();renderTrack()}RSNAP=r.id==='final'?null:{name:r.name,emo:r.emo,sc:Object.fromEntries(S.teams.map(t=>[t.id,t.score]))};r.go()};$('#rgo').onclick=go;keyH=enterKey(go);
  if(turns)diceRoll($('#dice'),first,()=>{S.turnTeam=first;renderTrack()});
  remote({title:r.emo+' '+r.name,sub:'The rules are on the TV',buttons:[{id:'rgo',label:'▶ Start the round',kind:'go',fn:go},{id:'rback',label:'◀ Rounds',kind:'',fn:toHub}]})}
 function askReset(){$('#rs').innerHTML=`Reset all scores and start again? <button class="ghost" onclick="resetGame()">Yes, reset</button> <button class="ghost" onclick="toHub()">Cancel</button>`}
-function resetGame(){LEDGER=[];FI=null;IN=null;S.teams.forEach(t=>{t.score=0;t.pIdx=0;t.players.forEach(p=>{p.lvl=startLevel(p.age);p.streak=0})});S.turnTeam=0;S.played={};S.doors=null;save();renderTrack();toHub();splash('New game!','#7fffb2');pub({msg:'New game! Scores reset to 0'});pushPub(true);pushRemote()}
+function resetGame(){LEDGER=[];FI=null;IN=null;RSNAP=null;LEADER=null;S.stats=null;S.teams.forEach(t=>{t.score=0;t.pIdx=0;t.players.forEach(p=>{p.lvl=startLevel(p.age);p.streak=0})});S.turnTeam=0;S.played={};S.doors=null;save();renderTrack();toHub();splash('New game!','#7fffb2');pub({msg:'New game! Scores reset to 0',awards:null});pushPub(true);pushRemote()}
 
 // ---------- setup ----------
 function renderSetup(){newScreen();renderTrack(false);pub({phase:'lobby',round:'',who:null,msg:'Waiting for the game to start…'});
@@ -440,34 +469,36 @@ const turnOrder=()=>{const f=S.turnTeam%S.teams.length;return [f,...shuffle(S.te
 function startCode(){CB={order:turnOrder(),k:0};codeIntro()}
 function codeIntro(){newScreen();const ti=CB.order[CB.k],team=S.teams[ti];focus(ti,'Your team is up next!','Code Breaker: 60 seconds. The codes appear here too, so your reader can read from the phone.');const rd=team.players[team.pIdx%team.players.length];
  $('#main').innerHTML=`${head('Code Breaker')}<div class="info"><div class="bigemo">🔐</div><div class="infotext">${teamTag(ti)} it's your turn!</div>
- <p style="font-size:1.2em"><b>${esc(rd.name)}</b> reads each code out loud. Read it quickly and the words start to sound like something else!<br>The rest of ${esc(team.name)} shouts out the real phrase. <b>+10</b> for each one you crack in <b>60 seconds</b>.<br>Other teams: no helping!</p>
+ <p style="font-size:1.2em"><b>${esc(rd.name)}</b> reads each code out loud. Read it quickly and the words start to sound like something else!<br>The rest of ${esc(team.name)} shouts out the real phrase. You have <b>60 seconds</b> and the codes get harder as you go${+rd.age<=11?': <b>+10</b>, then <b>+15</b>, then <b>+20</b>':': Medium <b>+15</b>, Hard <b>+20</b>, then Fiendish <b>+25</b>. Skipping costs <b>5</b>'}.<br>Other teams: no helping!</p>
  <button class="big" id="go">🔓 Start the clock</button></div>`;
  $('#go').onclick=codeRun;keyH=enterKey(codeRun);
  remote({title:'Code Breaker',sub:S.teams[ti].name+' · '+rd.name+' reads',buttons:[{id:'go',label:'🔓 Start the clock',kind:'go',fn:codeRun}]});
  setChoice(ti,['🔓 Start the clock'],()=>codeRun(),[],'Code Breaker · '+rd.name+' reads the codes from this phone',{kind:'go',hint:'Ready when you are'})}
 // Code difficulty: by how many words the real phrase has (1–2 easy, 3 medium, 4+ hard)
-const codeTier=c=>{const w=c[1].split(/\s+/).length;return w<=2?1:w<=3?2:3};
-const CODE_PTS={1:10,2:15,3:20},CODE_NAME={1:'Easy',2:'Medium',3:'Hard'};
+const codeTier=c=>{if(c[2])return c[2];const w=c[1].split(/\s+/).length;return w<=2?1:w<=3?2:3};
+const CODE_PTS={1:10,2:15,3:20,4:25},CODE_NAME={1:'Easy',2:'Medium',3:'Hard',4:'Fiendish'};
 // Each team's 60 seconds starts easy and gets harder: 2 easy, then 3 medium, then hard
-function nextCode(n){const want=n<2?1:n<5?2:3;let av=CODES.filter(c=>!S.usedC.includes(c[0]));if(!av.length){S.usedC=[];av=CODES}
- let pool=av.filter(c=>codeTier(c)===want);if(!pool.length)pool=av.filter(c=>codeTier(c)>=want);if(!pool.length)pool=av;
+// Grown-up readers: 1 medium, 2 hard, then fiendish. Readers aged 11 and under: 2 easy, 3 medium, then hard.
+function nextCode(n,kid){const want=kid?(n<2?1:n<5?2:3):(n<1?2:n<3?3:4);let av=CODES.filter(c=>!S.usedC.includes(c[0]));if(!av.length){S.usedC=[];av=CODES}
+ let pool=av.filter(c=>codeTier(c)===want);if(!pool.length)pool=av.filter(c=>codeTier(c)>=Math.min(want,3));if(!pool.length)pool=av.filter(c=>codeTier(c)>=2);if(!pool.length)pool=av;
  const c=pool[Math.floor(Math.random()*pool.length)];S.usedC.push(c[0]);save();return c}
 function codeRun(){const tok=newScreen(),ti=CB.order[CB.k],team=S.teams[ti],DUR=60000,t0=performance.now();let got=0,seen=0,score=0,cur=null,done=false,lastSec=60;
+ const rdr=team.players[team.pIdx%team.players.length],kid=!!(rdr&&+rdr.age<=11),SKIP=kid?0:5;
  $('#main').innerHTML=`${head('Code Breaker')}<div class="crow"><div>${teamTag(ti)} <span class="bank" id="cgot">Cracked: 0</span></div><div class="clock" id="clock">60</div></div>
  <div class="tbar"><i id="tbar"></i></div><div class="ctier" id="ctier"></div><div class="codecard" id="ccard"></div><div class="panel"><div id="cans" class="answer" style="min-height:1.3em"></div>
- <div class="row"><button class="big green" id="cy">✔ Cracked it!</button><button class="big" id="cs">⏭ Skip</button></div></div>`;
- const show=()=>{cur=nextCode(seen++);const tr=codeTier(cur);$('#ctier').innerHTML=`<span class="tierb t${tr}">${CODE_NAME[tr]} · +${CODE_PTS[tr]}</span>`;focus(ti,'Read this out loud!',cur[0],true);$('#ccard').innerHTML=esc(cur[0]);$('#ccard').classList.remove('pop');void $('#ccard').offsetWidth;$('#ccard').classList.add('pop');
-  remote({title:'🔐 '+cur[0],sub:team.name+' · cracked '+got,secret:'Answer: '+cur[1],buttons:[{id:'y'+got+'_'+cur[0].length,label:'✔ Cracked it! (+'+CODE_PTS[codeTier(cur)]+')',kind:'go',fn:yes},{id:'s'+cur[0],label:'⏭ Skip',kind:'',fn:skip}]})};
+ <div class="row"><button class="big green" id="cy">✔ Cracked it!</button><button class="big" id="cs">⏭ Skip${SKIP?' (−'+SKIP+')':''}</button></div></div>`;
+ const show=()=>{cur=nextCode(seen++,kid);const tr=codeTier(cur);$('#ctier').innerHTML=`<span class="tierb t${tr}">${CODE_NAME[tr]} · +${CODE_PTS[tr]}</span>`;focus(ti,'Read this out loud!',cur[0],true);$('#ccard').innerHTML=esc(cur[0]);$('#ccard').classList.remove('pop');void $('#ccard').offsetWidth;$('#ccard').classList.add('pop');
+  remote({title:'🔐 '+cur[0],sub:team.name+' · cracked '+got,secret:'Answer: '+cur[1],buttons:[{id:'y'+got+'_'+cur[0].length,label:'✔ Cracked it! (+'+CODE_PTS[codeTier(cur)]+')',kind:'go',fn:yes},{id:'s'+cur[0],label:'⏭ Skip'+(SKIP?' (−'+SKIP+')':''),kind:'',fn:skip}]})};
  const flash=t=>{$('#cans').textContent=t;setTimeout(()=>{if(tok===SCR&&$('#cans')&&$('#cans').textContent===t)$('#cans').textContent=''},1400)};
  const yes=()=>{if(done)return;got++;const v=CODE_PTS[codeTier(cur)];score+=v;award(ti,v);SFX.right();verdict(true,'+'+v,true);flash('✔ '+cur[1]);$('#cgot').textContent='Cracked: '+got;show()};
- const skip=()=>{if(done)return;SFX.wrong();band('⏭ SKIPPED','It was: '+cur[1],'#64748b',1000);flash('⏭ It was: '+cur[1]);show()};
+ const skip=()=>{if(done)return;SFX.wrong();if(SKIP){award(ti,-SKIP);score-=SKIP}band('⏭ SKIPPED'+(SKIP?' −'+SKIP:''),'It was: '+cur[1],'#64748b',1000);flash('⏭ It was: '+cur[1]);show()};
  $('#cy').onclick=yes;$('#cs').onclick=skip;keyH=e=>{const k=e.key.toLowerCase();if(k==='y'||k==='enter')yes();if(k==='s'||k==='n')skip()};
  show();
  const loop=()=>{if(tok!==SCR||done)return;const el=performance.now()-t0,left=Math.max(0,DUR-el),sec=Math.ceil(left/1000);
   $('#tbar').style.width=(left/DUR*100)+'%';$('#clock').textContent=sec;if(sec!==lastSec){lastSec=sec;if(sec<=10)SFX.tick();$('#clock').classList.toggle('hurry',sec<=10)}
   if(left<=0)return finish();requestAnimationFrame(loop)};requestAnimationFrame(loop);
  const finish=()=>{done=true;keyH=null;SFX.bang();splash("TIME'S UP!",'#ff6b6b',1);team.pIdx++;save();CB.k++;const last=CB.k>=CB.order.length;if(last){S.played.code=true;save()}
-  newScreen();$('#main').innerHTML=`${head('Code Breaker')}<div class="info"><div class="bigemo">⏰</div><div class="infotext">${teamTag(ti)} cracked ${got} code${got===1?'':'s'}: +${score}</div>
+  newScreen();$('#main').innerHTML=`${head('Code Breaker')}<div class="info"><div class="bigemo">⏰</div><div class="infotext">${teamTag(ti)} cracked ${got} code${got===1?'':'s'}: ${score>=0?'+':''}${score}</div>
   <p style="font-size:1.3em">The last one was <b>${esc(cur[0])}</b> = <b>${esc(cur[1])}</b></p><button class="big" id="cont">${last?'Back to rounds':'Next team ➜'}</button></div>`;
   const go=last?toHub:codeIntro;$('#cont').onclick=go;keyH=enterKey(go);
   remote({title:"Time's up!",sub:team.name+' cracked '+got,buttons:[{id:'cont',label:last?'Back to rounds':'Next team ➜',kind:'go',fn:go}]})}}
@@ -547,7 +578,7 @@ function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
    {id:'yn'+m.y,label:(m.y==='no'?'❌ ':'')+'Year wrong / no guess',kind:'',fn:()=>{m.y='no';draw()}},
    ...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:confirm}]:[])]})};
  const confirm=()=>{let pts=(m.t?10:0)+(m.a?10:0)+(m.y==='exact'?5:m.y==='close'?2:0);
-  if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id,pts>0);if(pts>0)SFX.right();else SFX.wrong();
+  if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id,pts>0);statP(p,pts>0);if(pts>0)SFX.right();else SFX.wrong();
   const parts=[m.t&&'title',m.a&&'artist',m.y==='exact'&&'year',m.y==='close'&&'nearly the year'].filter(Boolean);
   verdict(pts>0,parts.length?S.teams[ti].emoji+' Got the '+parts.join(' + ')+' · '+(pts>0?'+':'')+pts:S.teams[ti].emoji+' '+S.teams[ti].name+(pts?' '+pts:''));
   const miss=[!m.t&&'title',!m.a&&'artist'].filter(Boolean);
@@ -562,7 +593,7 @@ function introSteal(q,miss,m,ti,pts,steals,stolen){const s=IN.list[IN.k];const s
  $('#ip').innerHTML=`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${sofar}</div>${introCard(s,shown,m)}<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>${left}`;
  pub({msg:'STEAL: '+S.teams[sti].name+' can name the '+miss.join(' and ')});
  focus(sti,'Steal!','Can you name the '+miss.join(' and ')+'? Shout it out!');
- const done=()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp,null,true);SFX.right();verdict(true,'Stolen! '+S.teams[sti].emoji+' +'+sp)}else{SFX.wrong();pflash(sti,0,null,false);verdict(false,S.teams[sti].emoji+' '+S.teams[sti].name+' missed',true)}
+ const done=()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp,null,true);statSteal(sti);SFX.right();verdict(true,'Stolen! '+S.teams[sti].emoji+' +'+sp)}else{SFX.wrong();pflash(sti,0,null,false);verdict(false,S.teams[sti].emoji+' '+S.teams[sti].name+' missed',true)}
   miss.forEach(k=>{if(got[k])stolen[k]=true});const all=steals.concat({sti,sp});const rest=miss.filter(k=>!got[k]);
   if(rest.length&&q.length>1)introSteal(q.slice(1),rest,m,ti,pts,all,stolen);else introReveal(m,ti,pts,{steals:all})};
  const draw=()=>{const all=miss.every(k=>got[k]!==null);
@@ -605,8 +636,8 @@ function bellQ(){newScreen();const tok=SCR,k=BELL.k,kind=BELL_PLAN[k],elves=kind
  function showOpts(){optsShown=true;$('#bopts').classList.remove('hidden');SFX.door();stakes();pub({msg:'Options on the TV, half points now'});
   tm=phaseTimer(8000,()=>reveal(null),l=>{const b=$('#btbar');if(b)b.style.width=(l/8000*100)+'%'})}
  function onWin(p,ti){if(fin)return;tm&&tm.pause();$('#bp').innerHTML=winnerHTML(p,ti,optsShown?'tap your answer on your phone, or say it':'');answerClock(5);
-  const right=()=>{clearChoice();const pts=win();award(ti,pts);pflash(ti,pts,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+pts);reveal(ti)};
-  const wrong=()=>{clearChoice();const pen=p.age<=8?0:lose();if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
+  const right=()=>{clearChoice();const pts=win();award(ti,pts);pflash(ti,pts,p.id,true);SFX.right();statP(p,true);verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+pts);reveal(ti)};
+  const wrong=()=>{clearChoice();const pen=p.age<=8?0:lose();if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();statP(p,false);verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
    if(!canBuzzTeams(frozen,(pp,tt)=>!elves||pp.age<=11).length)return reveal(null);
    $('#bp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out. Anyone else?</div>`;rearm();tm&&tm.resume()};
   if(optsShown)setChoice(ti,q.opts,i=>{if(fin)return;if(i===ci)right();else{$('#bo'+i).classList.add('wrong');wrong()}},[],q.q);
@@ -642,8 +673,8 @@ function frostyItem(){const tok=newScreen(),it=FR.items[FR.k],n=S.teams.length,D
   const go=()=>{FR.k++;if(FR.k>=FR.items.length){S.played.frosty=true;save();toHub()}else frostyItem()};$('#nx').onclick=go;keyH=enterKey(go);
   remote({title:it.a,sub:winner==null?'No points this time':S.teams[winner].name+' got it!',buttons:[{id:'nx',label:lastI?'Back to rounds':'Next clue ➜',kind:'go',fn:go}]})};
  function buzz(p,i){if(fin)return;run=false;const v=pts();
-  const right=()=>{award(i,v);pflash(i,v,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[i].emoji+' +'+v);reveal(i)};
-  const wrong=()=>{SFX.wrong();pflash(i,0,p.id,false);verdict(false,S.teams[i].emoji+' '+S.teams[i].name+' frozen out');locked.add(i);$('#bz'+i).disabled=true;if(locked.size>=n)return reveal(null);run=true;waiting()};
+  const right=()=>{award(i,v);pflash(i,v,p.id,true);SFX.right();statP(p,true);verdict(true,p.name+' · '+S.teams[i].emoji+' +'+v);reveal(i)};
+  const wrong=()=>{SFX.wrong();pflash(i,0,p.id,false);statP(p,false);verdict(false,S.teams[i].emoji+' '+S.teams[i].name+' frozen out');locked.add(i);$('#bz'+i).disabled=true;if(locked.size>=n)return reveal(null);run=true;waiting()};
   $('#fp').innerHTML=`${winnerHTML(p,i,'for '+v+' points')}`;answerClock(5);
   remote({title:p.name+' ('+S.teams[i].name+') buzzed for '+v,sub:'Are they right?',secret:'Answer: '+it.a,buttons:[{id:'fy',label:'✔ Right',kind:'go',fn:right},{id:'fn',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  S.teams.forEach((_,i)=>$('#bz'+i).onclick=()=>hostBuzz(i));
@@ -665,8 +696,8 @@ function riddleItem(){newScreen();const it=RD.items[RD.k],n=S.teams.length,froze
   $('#rst').innerHTML=`Clue ${shown} of 3 · right answer <b>+${pts()}</b> · wrong <b>−5</b> (no penalty for 8 and under)`;pub({msg:'Clue '+shown+' of 3: buzz if you know it!'});
   tm&&tm.stop();tm=phaseTimer(12000,showNext,l=>{const b=$('#rtbar');if(b)b.style.width=(l/12000*100)+'%'});hostRemote()}
  function onWin(p,ti){if(fin)return;tm&&tm.pause();const v=pts();$('#rp').innerHTML=winnerHTML(p,ti,'for '+v+' points');answerClock(5);
-  const right=()=>{award(ti,v);pflash(ti,v,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+v);reveal(ti)};
-  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
+  const right=()=>{award(ti,v);pflash(ti,v,p.id,true);SFX.right();statP(p,true);verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+v);reveal(ti)};
+  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();statP(p,false);verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
    if(frozen.size>=n)return reveal(null);$('#rp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out of this riddle.</div>`;rearm();tm&&tm.resume();hostRemote()};
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed for '+v,sub:'What am I?',secret:'Answer: '+it.a,buttons:[{id:'y',label:'✔ Right (+'+v+')',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  function reveal(){if(fin)return;fin=true;tm&&tm.stop();disarm('reveal');pub({msg:'It was: '+it.a});it.c.forEach((_,i)=>$('#rl'+i).classList.add('on'));
@@ -689,8 +720,8 @@ function lightningRun(){const tok=newScreen();keyH=null;let q=null,qt=null,over=
   armBuzzers({onWin});qt=phaseTimer(10000,()=>{$('#lp').innerHTML=`<div>It was <b>${esc(q.a)}</b></div>`;setTimeout(nextQ,1200)});hostRemote()}
  function hostRemote(){remote({title:q.q,sub:'Lightning Buzz · buzzers live',secret:'Answer: '+q.a,buttons:[...hostBuzzButtons(),{id:'sk'+count,label:'Skip question',kind:'',fn:nextQ}]})}
  function onWin(p,ti){if(over)return;main.pause();qt.pause();$('#lp').innerHTML=winnerHTML(p,ti);answerClock(4);
-  const right=()=>{award(ti,10);pflash(ti,10,p.id,true,true);SFX.right();verdict(true,p.name+' +10',true);$('#lp').innerHTML=`<div class="answer">✔ ${esc(q.a)}</div>`;pub({msg:'✔ '+q.a});remote({title:'✔ '+q.a,sub:'Next question coming…',buttons:[]});setTimeout(()=>{if(over)return;main.resume();nextQ()},1500)};
-  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false,true);SFX.wrong();verdict(false,p.name+' frozen 3s',true);$('#lp').innerHTML=`<div>❄️ ${esc(p.name)} is frozen for 3 seconds</div>`;
+  const right=()=>{award(ti,10);pflash(ti,10,p.id,true,true);SFX.right();statP(p,true);verdict(true,p.name+' +10',true);$('#lp').innerHTML=`<div class="answer">✔ ${esc(q.a)}</div>`;pub({msg:'✔ '+q.a});remote({title:'✔ '+q.a,sub:'Next question coming…',buttons:[]});setTimeout(()=>{if(over)return;main.resume();nextQ()},1500)};
+  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false,true);SFX.wrong();statP(p,false);verdict(false,p.name+' frozen 3s',true);$('#lp').innerHTML=`<div>❄️ ${esc(p.name)} is frozen for 3 seconds</div>`;
    armBuzzers({onWin});lockPlayer(p.id,3000);main.resume();qt.resume();hostRemote()};
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:q.q,secret:'Answer: '+q.a,buttons:[{id:'y',label:'✔ Right (+10)',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  function end(){over=true;qt&&qt.stop();disarm('reveal');SFX.bang();splash("TIME'S UP!",'#ff6b6b',1);S.played.lightning=true;save();
@@ -759,13 +790,25 @@ function applyPenalty(ti,v,reason){const t=S.teams[ti];award(ti,v);pflash(ti,v);
 function askEndGame(){const prev={RC,RCFN};
  const cancel=()=>{RC={...prev.RC,rv:RC.rv+1};RCFN=prev.RCFN;pushRemote()};
  remote({title:'🏁 End the game?',sub:'Every screen shows the final scores. You can still go back to the rounds afterwards.',buttons:[{id:'endyes',label:'🏁 Yes, end the game',kind:'bad',fn:()=>winner(true)},{id:'endno',label:'Cancel',kind:'',fn:cancel}]})}
+// Fun end-of-game awards from what happened during the game
+function awards(){const st=stats(),out=[];const pl=[];S.teams.forEach((t,ti)=>t.players.forEach(p=>{const x=st.p[p.id];if(x)pl.push({p,t,r:x.r,w:x.w,n:x.r+x.w})}));
+ const by=(arr,f)=>arr.slice().sort((a,b)=>f(b)-f(a))[0];
+ const star=by(pl.filter(x=>x.r>0),x=>x.r*100-x.w);if(star)out.push({e:'⭐',t:'Star player',w:`${star.p.name} (${star.t.name}): ${star.r} right answer${star.r===1?'':'s'}`});
+ const sharp=by(pl.filter(x=>x.n>=3&&x!==star),x=>x.r/x.n*1000+x.n);if(sharp&&sharp.r/sharp.n>=.6)out.push({e:'🎯',t:'Sharpshooter',w:`${sharp.p.name}: ${Math.round(sharp.r/sharp.n*100)}% right`});
+ const th=S.teams.map(t=>({t,n:st.steals[t.id]||0})).sort((a,b)=>b.n-a.n)[0];if(th&&th.n>0)out.push({e:'🦹',t:'Master thieves',w:`${th.t.name}: ${th.n} steal${th.n===1?'':'s'}`});
+ if(st.best){const t=S.teams.find(t=>t.id===st.best.tid);if(t)out.push({e:'🚀',t:'Round of the night',w:`${t.name}: +${st.best.pts} in ${st.best.round}`})}
+ const brave=by(pl.filter(x=>x.w>=2&&x!==star),x=>x.w);if(brave)out.push({e:'😅',t:'Bravest guesser',w:`${brave.p.name}: ${brave.w} brave wrong answers`});
+ return out.slice(0,5)}
 function winner(ended){newScreen();Music.stop();if(BZ)BZ.open=false;const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);const top=r.filter(x=>x.t.score===r[0].t.score);
  SFX.fanfare();setTimeout(SFX.jingle,900);const title=top.length>1?"It's a draw!":r[0].t.name+' win!';
+ const aw=awards();
  $('#main').innerHTML=`<div class="info"><div class="bigemo">🏆</div><h1 class="title">${esc(title)}</h1>
- <div class="podium">${r.map((x,k)=>`<div class="prank" style="--c:${col(x.i)}"><span>${['🥇','🥈','🥉','🎄'][k]} ${x.t.emoji} ${esc(x.t.name)}</span><span>${x.t.score}</span></div>`).join('')}</div>
+ <div class="endgrid ${aw.length?'':'solo'}"><div class="podium">${r.map((x,k)=>`<div class="prank" style="--c:${col(x.i)};animation-delay:${(r.length-1-k)*.5}s"><span class="pn">${['🥇','🥈','🥉'][r.findIndex(y=>y.t.score===x.t.score)]||'🎄'} ${x.t.emoji} ${esc(x.t.name)}</span><span class="ps">${x.t.score}</span></div>`).join('')}</div>
+ ${aw.length?`<div class="awards"><div class="awhead">🎖️ The Christmas awards</div>${aw.map((a,k)=>`<div class="award" style="animation-delay:${1.6+k*1.1}s"><span class="awe">${a.e}</span><div><b>${a.t}</b><span>${a.w}</span></div></div>`).join('')}</div>`:''}</div>
  <div class="foot">${top.length>1?`<button class="big" onclick="closest([${top.map(x=>x.i).join(',')}])">⚖️ Tie-break: Closest Wins</button>`:''}<button class="ghost" onclick="toHub()">☰ Back to rounds</button><button class="ghost" onclick="resetGame()">🔄 New game</button></div></div>`;
  const cs=['#ffd166','#e63946','#2a9d8f','#ffffff','#8ecae6'];for(let k=0;k<140;k++){const c=document.createElement('div');c.className='confetti';c.style.left=Math.random()*100+'vw';c.style.background=cs[k%cs.length];c.style.animationDuration=(2.5+Math.random()*3)+'s';c.style.animationDelay=Math.random()*1.5+'s';document.body.appendChild(c);setTimeout(()=>c.remove(),7500)}
- pub({round:'',phase:'ended',who:null,choice:null,wager:null,answer:null,msg:'🏆 '+title});
+ aw.forEach((a,k)=>setTimeout(()=>tone(880+k*110,0,.15,'triangle',.12),(1.6+k*1.1)*1000));
+ pub({round:'',phase:'ended',who:null,choice:null,wager:null,answer:null,msg:'🏆 '+title,awards:aw.map(a=>a.e+' '+a.t+': '+a.w)});
  remote({title:'🏆 '+title,sub:top.length>1?'Level on points: play the tie-break':'Merry Christmas!',buttons:[...(top.length>1?[{id:'tb',label:'⚖️ Tie-break: Closest Wins',kind:'go',fn:()=>closest(top.map(x=>x.i))}]:[]),{id:'hub',label:'☰ Back to rounds',kind:'',fn:toHub},{id:'new',label:'🔄 New game',kind:'bad',fn:resetGame}]})}
 
 // Turn rounds: phones just show whose go it is

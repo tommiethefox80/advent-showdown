@@ -131,6 +131,19 @@ function pickName() {
 }
 let wakeLock = null;
 function wake() { try { if ('wakeLock' in navigator && !wakeLock) navigator.wakeLock.request('screen').then(w => { wakeLock = w; w.onrelease = () => wakeLock = null; }).catch(() => { }); } catch (e) { } }
+// Where my team stands, for the quiet moments between questions
+function standing(ti) {
+  const ts = ST.teams || []; if (ts.length < 2 || !ts[ti]) return '';
+  const r = ts.map((t, i) => ({ t, i })).sort((a, b) => b.t.s - a.t.s), k = r.findIndex(x => x.i === ti), me = ts[ti];
+  if (r.every(x => x.t.s === 0)) return '';
+  const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th'][k] || (k + 1) + 'th';
+  const tied = r.filter(x => x.t.s === me.s).length > 1;
+  let line;
+  if (k === 0 && !tied) line = `You're winning! ${me.s - r[1].t.s} ahead of ${esc(r[1].t.n)}`;
+  else if (tied) line = `Level with ${r.filter(x => x.t.s === me.s && x.i !== ti).map(x => esc(x.t.n)).join(' & ')}`;
+  else line = `${r[k - 1].t.s - me.s} behind ${esc(r[k - 1].t.n)}`;
+  return `<div class="standing"><b>${k === 0 && !tied ? '👑' : ['🥇', '🥈', '🥉'][k] || '🎄'} ${tied ? 'Joint ' + ord : ord}</b><span>${line}</span></div>`;
+}
 function render() {
   if (MODE !== 'player') return;
   if (!ST) return screen(`<div class="rm"><div class="rmwait">Waiting for the TV…<br><small>Game code ${esc(CODE)}</small></div></div>`);
@@ -145,7 +158,7 @@ function render() {
     const ranked = (ST.teams || []).map((t, i) => ({ t, i })).sort((a, b) => b.t.s - a.t.s);
     const top = ranked.length ? ranked[0].t.s : 0;
     cls = ranked.length && ranked[0].i === m.t ? 'won' : 'idle';
-    body = `<div class="bigicon">🏁</div><div class="bstate">${esc(ST.msg || 'Game over')}</div><div class="final">${ranked.map((x, k) => `<div class="frow ${x.i === m.t ? 'mine' : ''}" style="--c:${okColor(x.t.c)}"><span>${x.t.s === top ? '🏆' : ['🥇', '🥈', '🥉', '🎄'][k]} ${esc(x.t.e)} ${esc(x.t.n)}</span><b>${esc(x.t.s)}</b></div>`).join('')}</div><div class="bsub">Merry Christmas!</div>`;
+    body = `<div class="bigicon">🏁</div><div class="bstate">${esc(ST.msg || 'Game over')}</div><div class="final">${ranked.map((x, k) => `<div class="frow ${x.i === m.t ? 'mine' : ''}" style="--c:${okColor(x.t.c)}"><span>${x.t.s === top ? '🏆' : ['🥇', '🥈', '🥉', '🎄'][k]} ${esc(x.t.e)} ${esc(x.t.n)}</span><b>${esc(x.t.s)}</b></div>`).join('')}</div>${(ST.awards || []).length ? `<div class="pawards">${ST.awards.map(a => `<div>${esc(a)}</div>`).join('')}</div>` : ''}<div class="bsub">Merry Christmas!</div>`;
   }
   const wg = ST.wager, ch = ST.choice;
   const an = ST.answer;
@@ -192,7 +205,7 @@ function render() {
     if (f.team === m.t) { cls = 'won'; body = `<div class="bstate">${esc(f.title)}</div><div class="${f.big ? 'pcode' : 'pq'}">${esc(f.text)}</div>`; }
     else body = `<div class="bigicon">⏳</div><div class="bstate">${esc(ft.e || '')} ${esc(ft.n || '')}'s turn</div><div class="bsub">${esc(f.big ? 'They\'re cracking codes. No helping!' : f.text)}</div>`;
   } else {
-    body = `<div class="bigicon">${ph === 'lobby' ? '🎄' : ph === 'reveal' ? '👀' : '📺'}</div><div class="bstate">${esc(ST.msg || 'Watch the TV')}</div>`;
+    body = `<div class="bigicon">${ph === 'lobby' ? '🎄' : ph === 'reveal' ? '👀' : '📺'}</div><div class="bstate">${esc(ST.msg || 'Watch the TV')}</div>${ph !== 'lobby' ? standing(m.t) : ''}`;
   }
   const fl = ST.flash; let flashHtml = '';
   if (fl && fl.k > lastFlash) { lastFlash = fl.k; if (fl.ti === m.t) { const ok = fl.ok === true || (fl.ok == null && fl.pts > 0); flashHtml = `<div class="flash ${ok ? 'good' : 'bad'}${fl.fast ? ' fast' : ''}"><div class="fbig">${ok ? '✔' : '✘'}</div><div class="fword">${ok ? 'RIGHT!' : 'WRONG!'}</div><div class="fpts">${fl.pts ? (fl.pts > 0 ? '+' : '−') + Math.abs(fl.pts) + ' points' : ''}</div></div>`; } }

@@ -294,3 +294,27 @@ body:not(.withbar) #band{right:0}
 @keyframes hitdn{0%,100%{}20%{background:rgba(239,68,68,.45);transform:translateX(-.3em)}40%{transform:translateX(.3em)}}
 @media (max-width:700px),(max-aspect-ratio:1/1){#band{right:0}}
 .dice{margin:.6em auto 0;font-size:1.5em;font-weight:900;text-align:center}.dice.landed{animation:pop .4s;color:var(--gold)}
+
+/* round results */
+.rsum{display:grid;gap:.5em;width:min(46em,100%);margin:.6em auto}
+.rsrow{display:grid;grid-template-columns:11em 1fr 4em 6em;align-items:center;gap:.7em;background:rgba(255,255,255,.06);border-left:.35em solid var(--c);border-radius:.6em;padding:.45em .8em}
+.rsname{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.rsbar{height:.9em;background:rgba(255,255,255,.08);border-radius:1em;overflow:hidden}
+.rsbar i{display:block;height:100%;width:0;background:var(--c);border-radius:1em;transition:width 1.2s cubic-bezier(.3,1.2,.5,1)}
+.rsg{font-size:1.6em;font-weight:900;color:#7fffb2;text-align:right}.rsg.neg{color:#ff8a8a}
+.rstot{opacity:.75;font-size:.9em;text-align:right}
+/* leader crown */
+.lane.leader .lscore{color:var(--gold)}
+/* end of game */
+.endgrid{display:grid;grid-template-columns:1fr 1fr;gap:1.5em;width:min(60em,100%);margin:0 auto;align-items:start}
+.endgrid.solo{grid-template-columns:1fr;width:min(32em,100%)}
+.endgrid .prank{animation:pop .5s both}
+.awards{display:grid;gap:.45em;text-align:left}
+.awhead{font-weight:900;color:var(--gold);font-size:1.2em;text-align:center}
+.award{display:flex;gap:.7em;align-items:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,215,0,.35);border-radius:.8em;padding:.45em .8em;animation:awin .6s both}
+.award .awe{font-size:2em}.award b{display:block;color:var(--gold)}.award span{font-size:.95em}
+@keyframes awin{0%{opacity:0;transform:translateX(2em) scale(.8)}100%{opacity:1;transform:none}}
+.rcard.next{outline:.2em solid var(--gold);box-shadow:0 0 1.2em rgba(255,215,0,.45)}
+.rcard .nxt{position:absolute;top:.4em;right:.5em;background:var(--gold);color:#222;font-weight:900;font-size:.7em;padding:.1em .5em;border-radius:1em}
+.tierb.t4{background:#7c3aed;color:#fff;box-shadow:0 0 .8em rgba(124,58,237,.7)}
+.prank .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prank .ps{padding-left:.8em;flex:none}
