@@ -112,7 +112,8 @@ public partial class Negotiate
     private static async Task<HttpResponseData> Error(HttpRequestData req, HttpStatusCode status, string message)
     {
         var res = req.CreateResponse();
-        await res.WriteAsJsonAsync(new { error = message }, status);
+        await res.WriteAsJsonAsync(new { error = message });
+        res.StatusCode = status;   // WriteAsJsonAsync sets 200, so set the real status afterwards
         return res;
     }
 }

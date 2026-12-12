@@ -93,7 +93,8 @@ public class Deezer
     {
         var res = req.CreateResponse();
         res.Headers.Add("Cache-Control", "no-store");
-        await res.WriteAsJsonAsync(body, status);
+        await res.WriteAsJsonAsync(body);
+        res.StatusCode = status;   // WriteAsJsonAsync sets 200, so set the real status afterwards
         return res;
     }
 }
