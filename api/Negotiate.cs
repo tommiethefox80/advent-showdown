@@ -33,6 +33,16 @@ public partial class Negotiate
     public async Task<HttpResponseData> Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get")] HttpRequestData req)
     {
+        try { return await Handle(req); }
+        catch (Exception ex)
+        {
+            // Report what went wrong (type and message only; no settings values are in these messages)
+            return await Error(req, HttpStatusCode.InternalServerError, "Negotiate failed: " + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    private async Task<HttpResponseData> Handle(HttpRequestData req)
+    {
         var query = HttpUtility.ParseQueryString(req.Url.Query);
         var role = (query["role"] ?? "").ToLowerInvariant();
         var code = (query["code"] ?? "").ToUpperInvariant();
