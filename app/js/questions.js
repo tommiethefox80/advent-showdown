@@ -135,12 +135,12 @@ window.CODES=[
 ];
 
 window.FINALS=[
-{cat:"Christmas carols",q:"In which country was 'Silent Night' first performed, in 1818?",a:"Austria"},
-{cat:"Christmas music",q:"What is the best-selling single of all time, according to Guinness World Records?",a:"'White Christmas' by Bing Crosby"},
-{cat:"Christmas songs",q:"In 'The Twelve Days of Christmas', how many gifts are given in total?",a:"364"},
-{cat:"Royal Christmas",q:"In which year was the Queen's Christmas message first shown on television?",a:"1957"},
-{cat:"Christmas number ones",q:"What was the UK Christmas number one in 1984?",a:"'Do They Know It's Christmas?' by Band Aid"},
-{cat:"A Christmas Carol",q:"Name the three spirits who visit Scrooge after Marley's ghost.",a:"Christmas Past, Christmas Present and Christmas Yet to Come"}
+{cat:"Christmas carols",q:"In which country was 'Silent Night' first performed, in 1818?",a:"Austria",w:["Germany", "Switzerland", "Italy"]},
+{cat:"Christmas music",q:"What is the best-selling single of all time, according to Guinness World Records?",a:"'White Christmas' by Bing Crosby",w:["'Candle in the Wind 1997' by Elton John", "'Last Christmas' by Wham!", "'All I Want for Christmas Is You' by Mariah Carey"]},
+{cat:"Christmas songs",q:"In 'The Twelve Days of Christmas', how many gifts are given in total?",a:"364",w:["78", "144", "312"]},
+{cat:"Royal Christmas",q:"In which year was the Queen's Christmas message first shown on television?",a:"1957",w:["1952", "1962", "1969"]},
+{cat:"Christmas number ones",q:"What was the UK Christmas number one in 1984?",a:"'Do They Know It's Christmas?' by Band Aid",w:["'Last Christmas' by Wham!", "'Merry Christmas Everyone' by Shakin' Stevens", "'Mistletoe and Wine' by Cliff Richard"]},
+{cat:"A Christmas Carol",q:"Name the three spirits who visit Scrooge after Marley's ghost.",a:"Christmas Past, Christmas Present and Christmas Yet to Come",w:["Christmas Eve, Christmas Day and Boxing Day", "Christmas Morning, Christmas Noon and Christmas Night", "The Spirits of Joy, Hope and Charity"]}
 ];
 
 // ---------- Extra questions (pack 2) ----------
@@ -301,12 +301,12 @@ FROSTY.push(
 {c:"👻👻👻💰👴",a:"A Christmas Carol"},{c:"🥜🔨🩰",a:"The Nutcracker"}
 );
 FINALS.push(
-{cat:"Christmas around the world",q:"In which country do millions of families eat KFC for Christmas dinner?",a:"Japan"},
-{cat:"Santa's reindeer",q:"Name all nine of Santa's reindeer, including Rudolph.",a:"Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Donner, Blitzen and Rudolph"},
-{cat:"A Christmas Carol",q:"Which character in 'A Christmas Carol' says 'God bless us, every one!'?",a:"Tiny Tim"},
-{cat:"Christmas films",q:"In 'It's a Wonderful Life', what is the name of George Bailey's town?",a:"Bedford Falls"},
-{cat:"Christmas music",q:"Which song was the first ever played in space, in 1965?",a:"Jingle Bells"},
-{cat:"Christmas history",q:"Which London sweet-maker invented the Christmas cracker in the 1840s?",a:"Tom Smith"}
+{cat:"Christmas around the world",q:"In which country do millions of families eat KFC for Christmas dinner?",a:"Japan",w:["China", "South Korea", "Brazil"]},
+{cat:"Santa's reindeer",q:"Name all nine of Santa's reindeer, including Rudolph.",a:"Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Donner, Blitzen and Rudolph",w:["Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Donner, Blitzen and Snowy", "Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Thunder, Blitzen and Rudolph", "Dasher, Dancer, Prancer, Dixie, Comet, Cupid, Donner, Blitzen and Rudolph"]},
+{cat:"A Christmas Carol",q:"Which character in 'A Christmas Carol' says 'God bless us, every one!'?",a:"Tiny Tim",w:["Bob Cratchit", "Fred", "Mrs Cratchit"]},
+{cat:"Christmas films",q:"In 'It's a Wonderful Life', what is the name of George Bailey's town?",a:"Bedford Falls",w:["Pottersville", "Holly Springs", "Springfield"]},
+{cat:"Christmas music",q:"Which song was the first ever played in space, in 1965?",a:"Jingle Bells",w:["Silent Night", "Rudolph the Red-Nosed Reindeer", "White Christmas"]},
+{cat:"Christmas history",q:"Which London sweet-maker invented the Christmas cracker in the 1840s?",a:"Tom Smith",w:["Henry Cole", "John Horsley", "Charles Dickens"]}
 );
 
 // Closest Wins tie-break: each tied team writes down a number; closest wins
@@ -410,8 +410,8 @@ Q.medium.push(
 ["Who wrote 'How the Grinch Stole Christmas!'?","Dr. Seuss","Roald Dahl","Charles Dickens","Raymond Briggs"]
 );
 Q.hard.push(
-["In 'The Twelve Days of Christmas', how many gifts are given altogether?","364","78","144","300"],
-["Which London sweet-maker invented the Christmas cracker in the 1840s?","Tom Smith","Henry Cole","Prince Albert","Charles Dickens"],
+["In 'Home Alone 2', which famous New York hotel does Kevin stay in?","The Plaza","The Ritz","The Waldorf","The Savoy"],
+["What is the name of the town where the Whos live?","Whoville","Whoburg","Who Falls","Whotown"],
 ["'Silent Night' was first written in which language?","German","Latin","English","French"],
 ["In which year was Band Aid's 'Do They Know It's Christmas?' first released?","1984","1982","1986","1989"],
 ["Which song was the UK Christmas number one in both 1975 and 1991?","Bohemian Rhapsody","Mull of Kintyre","Merry Xmas Everybody","Lonely This Christmas"],
@@ -430,14 +430,14 @@ Q.hard.push(
 ["In which city is 'Miracle on 34th Street' set?","New York","Chicago","Boston","Los Angeles"],
 ["Rudolph was created in 1939 for a giveaway by which US store?","Montgomery Ward","Macy's","Sears","Walmart"],
 ["In which country do 13 mischievous 'Yule Lads' visit at Christmas?","Iceland","Norway","Finland","Denmark"],
-["In which year was the Queen's Christmas message first shown on television?","1957","1952","1947","1963"],
+["The Advent wreath tradition began in which country?","Germany","Ireland","Spain","Russia"],
 ["What is 'wassailing'?","Toasting good health with a spiced drink","A Christmas dance","Baking a cake","Racing sleighs"],
 ["In 'Home Alone', what do the two burglars call themselves?","The Wet Bandits","The Sticky Bandits","The Night Owls","The Christmas Crooks"],
 ["The Wise Men brought gold. What is gold's chemical symbol?","Au","Ag","Go","Gd"],
 ["Frankincense and myrrh are made from what?","Tree resin","Crushed flowers","Sea shells","Animal fat"]
 );
 Q.expert.push(
-["In which year was 'A Christmas Carol' first published?","1843","1812","1859","1870"],
+["Which saint is said to have made the first nativity scene, in 1223?","Francis of Assisi","Saint Peter","Saint Nicholas","Saint Augustine"],
 ["Who was crowned Holy Roman Emperor on Christmas Day in the year 800?","Charlemagne","Otto the Great","Alfred the Great","Constantine"],
 ["William the Conqueror was crowned King of England on Christmas Day in which year?","1066","1087","1100","1154"],
 ["Christmas celebrations were banned in England in the 1640s and 1650s by whom?","Oliver Cromwell's Puritans","Henry VIII","Queen Victoria","The Normans"],

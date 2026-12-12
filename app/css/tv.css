@@ -318,3 +318,9 @@ body:not(.withbar) #band{right:0}
 .rcard .nxt{position:absolute;top:.4em;right:.5em;background:var(--gold);color:#222;font-weight:900;font-size:.7em;padding:.1em .5em;border-radius:1em}
 .tierb.t4{background:#7c3aed;color:#fff;box-shadow:0 0 .8em rgba(124,58,237,.7)}
 .prank .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prank .ps{padding-left:.8em;flex:none}
+
+/* No host */
+button[data-auto]:not([data-auto=""])::after{content:' · ' attr(data-auto);opacity:.75;font-variant-numeric:tabular-nums}
+.nhtoggle{display:flex;gap:.6em;align-items:flex-start;justify-content:center;max-width:40em;margin:.8em auto 0;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:.8em;padding:.6em 1em;cursor:pointer;text-align:left}
+.nhtoggle input{width:1.3em;height:1.3em;margin-top:.15em}.nhtoggle span{display:block;opacity:.8;font-size:.9em}
+.nhopts{margin-top:.6em}.nhopts .opt{cursor:default}

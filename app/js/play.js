@@ -175,11 +175,13 @@ function render() {
      ${locked ? '<div class="bstate">🔒 Locked in</div><div class="bsub">Wait for the question on the TV</div>' :
      `<div class="betbtns">${[-10, -5, 5, 10].map(v => `<button class="ghost" data-bet="${bet + v}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}<button class="ghost" data-bet="0">0</button><button class="ghost" data-bet="${mx}">All in</button></div>
       <button class="big green" id="betlock" style="margin-top:.8em">🔒 Lock in ${bet}</button>`}`;
-  } else if (ch && ch.team === m.t) {
-    if (pickedQ === ch.qid) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
+  } else if (ch && ch.team === -1 && ch.teams && !ch.teams.includes(m.t)) {
+    body = `<div class="bigicon">⚖️</div><div class="bstate">Tie-break!</div><div class="bsub">${esc(ch.q || '')}</div>`;
+  } else if (ch && (ch.team === m.t || ch.team === -1)) {
+    if (pickedQ === ch.qid || (ch.team === -1 && (ch.done || []).includes(m.t))) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
     else {
       cls = 'choose'; const kind = ch.kind || 'abcd';
-      const btn = (t, i) => kind === 'abcd' ? `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>` : `<button class="choice ${kind}" data-i="${i}"><span>${esc(t)}</span></button>`;
+      const btn = (t, i) => kind === 'abcd' && (ch.opts || []).length <= 4 ? `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>` : `<button class="choice ${kind}" data-i="${i}"><span>${esc(t)}</span></button>`;
       body = `${ch.q ? `<div class="pq">${esc(ch.q)}</div>` : ''}<div class="bsub">${esc(ch.hint || 'Tap your answer')}</div><div class="choices ${kind}">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : btn(t, i)).join('')}</div>${ch.pass ? `<button class="choice passbtn" data-i="-1"><span>${esc(ch.pass)}</span></button>` : ''}`;
     }
   } else if (ch && ph !== 'armed' && ph !== 'answering') {
@@ -220,7 +222,7 @@ function render() {
   $('#notme').onclick = () => { PID = null; try { localStorage.removeItem('acs-pid-' + CODE); } catch (e) { } render(); };
   document.querySelectorAll('.choice').forEach(b => b.addEventListener('pointerdown', e => {
     e.preventDefault(); const i = +b.dataset.i, c2 = ST.choice; if (!c2) return;
-    C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = i < 0 ? (c2.pass || 'Pass') : (c2.kind || 'abcd') === 'abcd' ? 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '') : ((c2.kind === 'grid' ? 'Door ' : '') + ((c2.opts || [])[i] || ''));
+    C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = i < 0 ? (c2.pass || 'Pass') : (c2.kind || 'abcd') === 'abcd' && (c2.opts || []).length <= 4 ? 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '') : ((c2.kind === 'grid' ? 'Door ' : '') + ((c2.opts || [])[i] || ''));
     try { navigator.vibrate && navigator.vibrate(30); } catch (_) { } render();
   }, { once: true }));
   document.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => C.send('in', 'bet', { pid: PID, v: +b.dataset.bet }));
