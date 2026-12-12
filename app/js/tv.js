@@ -499,20 +499,28 @@ function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
  const confirm=()=>{let pts=(m.t?10:0)+(m.a?10:0)+(m.y==='exact'?5:m.y==='close'?2:0);
   if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id);if(pts>0){SFX.right();splash('+'+pts,'#7fffb2')}else SFX.wrong();
   const miss=[!m.t&&'title',!m.a&&'artist'].filter(Boolean);
-  if(miss.length&&S.teams.length>1)introSteal((ti+1)%S.teams.length,miss,m,ti,pts);else introReveal(m,ti,pts)};
+  const q=S.teams.map((_,i)=>(ti+1+i)%S.teams.length).filter(i=>i!==ti);
+  if(miss.length&&q.length)introSteal(q,miss,m,ti,pts,[],{});else introReveal(m,ti,pts)};
  draw()}
-function introSteal(sti,miss,m,ti,pts){const s=IN.list[IN.k];const got={};miss.forEach(k=>got[k]=null);splash('STEAL!','#ff6b6b');
- // Show the parts already won; keep the missed ones hidden for the steal
- $('#ip').innerHTML=`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}</div>${introCard(s,{t:m.t,a:m.a,y:true},m)}<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>`;
+function introSteal(q,miss,m,ti,pts,steals,stolen){const s=IN.list[IN.k];const sti=q[0];const got={};miss.forEach(k=>got[k]=null);splash('STEAL!','#ff6b6b');
+ // Show the parts already won (by the buzzing team or earlier steals); keep the missed ones hidden
+ const shown={t:m.t||stolen.title,a:m.a||stolen.artist,y:true};
+ const left=q.length>1?`<div class="infotext small">If they miss, it passes to ${q.slice(1).map(teamTag).join(', ')}</div>`:'';
+ const sofar=steals.filter(x=>x.sp).map(x=>` · ${teamTag(x.sti)} stole +${x.sp}`).join('');
+ $('#ip').innerHTML=`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${sofar}</div>${introCard(s,shown,m)}<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>${left}`;
  pub({msg:'STEAL: '+S.teams[sti].name+' can name the '+miss.join(' and ')});
+ focus(sti,'Steal!','Can you name the '+miss.join(' and ')+'? Shout it out!');
+ const done=()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp);SFX.right()}else SFX.wrong();
+  miss.forEach(k=>{if(got[k])stolen[k]=true});const all=steals.concat({sti,sp});const rest=miss.filter(k=>!got[k]);
+  if(rest.length&&q.length>1)introSteal(q.slice(1),rest,m,ti,pts,all,stolen);else introReveal(m,ti,pts,{steals:all})};
  const draw=()=>{const all=miss.every(k=>got[k]!==null);
-  remote({title:'STEAL: '+S.teams[sti].name,sub:'Can they name the '+miss.join(' and ')+'?',secret:songLine(s),buttons:[...miss.flatMap(k=>[{id:k+'1'+got[k],label:(got[k]===true?'✅ ':'')+k+' right',kind:'half',fn:()=>{got[k]=true;draw()}},{id:k+'0'+got[k],label:(got[k]===false?'❌ ':'')+k+' wrong',kind:'half',fn:()=>{got[k]=false;draw()}}]),
-   ...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp);SFX.right()}introReveal(m,ti,pts,{sti,sp,got})}}]:[])]})};
+  remote({title:'STEAL: '+S.teams[sti].name,sub:'Can they name the '+miss.join(' and ')+'?'+(q.length>1?' A miss passes to '+S.teams[q[1]].name+'.':''),secret:songLine(s),buttons:[...miss.flatMap(k=>[{id:k+'1'+got[k],label:(got[k]===true?'✅ ':'')+k+' right',kind:'half',fn:()=>{got[k]=true;draw()}},{id:k+'0'+got[k],label:(got[k]===false?'❌ ':'')+k+' wrong',kind:'half',fn:()=>{got[k]=false;draw()}}]),
+   ...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:done}]:[{id:'pass',label:q.length>1?'No idea, pass to '+S.teams[q[1]].name+' ➜':'No idea, show the answer ➜',kind:'',fn:()=>{miss.forEach(k=>got[k]=false);done()}}])]})};
  draw()}
 function introReveal(m,ti,pts,st){disarm('reveal');const s=IN.list[IN.k];const last=IN.k+1>=IN.list.length;m=m||{t:null,a:null,y:null};
  $('#istage').textContent='';$('#eq').classList.remove('on');$('#eq').style.display='none';
  pub({msg:songLine(s)});SFX.door();
- const summary=ti==null?'<div class="infotext">Nobody got it this time.</div>':`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${st&&st.sp?` · ${teamTag(st.sti)} stole +${st.sp}`:''}</div>`;
+ const summary=ti==null?'<div class="infotext">Nobody got it this time.</div>':`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${st&&st.steals?st.steals.filter(x=>x.sp).map(x=>` · ${teamTag(x.sti)} stole +${x.sp}`).join(''):''}</div>`;
  $('#ip').innerHTML=`${summary}${introCard(s,{t:true,a:true,y:true},m)}<div class="row"><button class="big green" id="nx">${last?'Back to rounds':'Next song ➜'}</button></div>`;
  Music.play(s,s.deezerId?Math.min((s.start||0)+12,15):(s.start||0)+45,14).catch(()=>{});
  $('#nx').onclick=introNext;keyH=enterKey(introNext);
