@@ -53,7 +53,7 @@ function info(top,emo,html,after,rtitle){newScreen();$('#main').innerHTML=`${top
  remote({title:rtitle||'',sub:$('.infotext').textContent,buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:go}]})}
 
 // ---------- realtime (TV side) ----------
-let RC={rv:0},RCFN={},RTC=null,CODE='',HKEY='',HOSTON=false;const JOINED=new Set();
+let LASTERR='',RC={rv:0},RCFN={},RTC=null,CODE='',HKEY='',HOSTON=false;const JOINED=new Set();
 const cut=(s,n)=>{s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s};
 // Host remote: what the host phone shows (title, private answer, buttons)
 function remote(d){RC={rv:(RC.rv||0)+1,title:cut(d.title,200),sub:cut(d.sub,200),secret:cut(d.secret,200),buttons:(d.buttons||[]).slice(0,40).map(b=>({id:b.id,l:cut(b.label,70),k:b.kind||'',c:b.color||''}))};
@@ -103,11 +103,11 @@ function onSync(d){if(!d||typeof d.id!=='string')return;SYNCQ.push({id:d.id.slic
  if(!SYNCT)SYNCT=setTimeout(()=>{SYNCT=null;RTC&&RTC.send('pub','syncr',{s:Date.now(),r:SYNCQ.splice(0,60)})},40)}
 
 function showCode(){const el=$('#rcode');if(!el)return;
- if(!RTC){el.innerHTML='📵 Phones not connected yet';return}
+ if(!RTC){el.innerHTML='📵 Can\'t reach the buzzer service'+(LASTERR?': '+esc(LASTERR):'')+' · retrying…';return}
  el.innerHTML=`📱 Game code <b>${CODE}</b> · ${RTC.connected?`<span class="ok">online</span>`:`<span class="bad">reconnecting…</span>`} · ${JOINED.size} phone${JOINED.size===1?'':'s'} · host ${HOSTON?'✓':'–'}`}
 async function connectTV(){let saved={};try{saved=JSON.parse(localStorage.getItem('acs-conn')||'{}')}catch(e){}
  try{RTC=await RT.connect({role:'tv',code:saved.code,key:saved.key})}
- catch(e){try{RTC=await RT.connect({role:'tv'})}catch(e2){console.warn(e2);showCode();setTimeout(connectTV,5000);return}}
+ catch(e){try{RTC=await RT.connect({role:'tv'})}catch(e2){console.warn(e2);LASTERR=e2.detail||e2.message||'';showCode();setTimeout(connectTV,5000);return}}
  CODE=RTC.code;HKEY=RTC.key;try{localStorage.setItem('acs-conn',JSON.stringify({code:CODE,key:HKEY}))}catch(e){}
  RTC.on('act',(d,m)=>{if(m.kind==='h')onAct(d)});
  RTC.on('hhello',(d,m)=>{if(m.kind==='h'){HOSTON=true;showCode();pushRemote();refreshLobby()}});

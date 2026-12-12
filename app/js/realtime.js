@@ -37,7 +37,10 @@
     const q = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
     const r = await fetch('/api/negotiate?' + q.toString(), { cache: 'no-store' });
-    if (!r.ok) { const e = new Error('negotiate failed: ' + r.status); e.status = r.status; throw e; }
+    if (!r.ok) {
+      let msg = ''; try { msg = (await r.json()).error || ''; } catch (_) { }
+      const e = new Error(msg || ('negotiate failed: ' + r.status)); e.status = r.status; e.detail = msg; throw e;
+    }
     return r.json();
   }
 

@@ -36,8 +36,9 @@ async function connect() {
   screen(`<div class="rm"><div class="rmwait">Connecting…</div></div>`);
   try { C = await RT.connect({ role: MODE, code: CODE, key: KEY }); }
   catch (e) {
-    if (MODE === 'host') return screen(`<div class="rm"><div class="rmwait">This host link isn't valid any more.<br><small>Scan the host QR code on the TV again.</small></div></div>`);
-    return codeEntry(e.status === 400 || e.status === 403 ? "That code didn't work. Check the TV." : 'Could not connect. Check your internet and try again.');
+    const why = e.status ? ` (server said: ${e.detail || e.status})` : '';
+    if (MODE === 'host') return screen(`<div class="rm"><div class="rmwait">${e.status === 403 ? "This host link isn't valid any more.<br><small>Scan the host QR code on the TV again.</small>" : 'Could not connect.'}<br><small>${esc(why)}</small></div></div>`);
+    return codeEntry((e.status === 400 || e.status === 403 ? "That code didn't work. Check the TV." : 'Could not connect.') + why);
   }
   C.onStatus(() => MODE === 'host' ? renderHost() : render());
   if (MODE === 'host') {
