@@ -72,12 +72,22 @@ public partial class Negotiate
             _ => new[] { Join(pub), Send(inbox) }
         };
 
-        var client = new WebPubSubServiceClient(connectionString, Hub);
         var userId = role + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
-        var url = await client.GetClientAccessUriAsync(
-            expiresAfter: TimeSpan.FromHours(12),
-            userId: userId,
-            roles: roles);
+        Uri url;
+        try
+        {
+            var client = new WebPubSubServiceClient(connectionString, Hub);
+            url = await client.GetClientAccessUriAsync(
+                expiresAfter: TimeSpan.FromHours(12),
+                userId: userId,
+                roles: roles);
+        }
+        catch (Exception ex)
+        {
+            // Usually a mistyped WebPubSubConnectionString. Report the kind of problem, never the value.
+            return await Error(req, HttpStatusCode.InternalServerError,
+                "Couldn't use WebPubSubConnectionString (" + ex.GetType().Name + "). Check it's the full connection string from Web PubSub → Keys.");
+        }
 
         var res = req.CreateResponse(HttpStatusCode.OK);
         res.Headers.Add("Cache-Control", "no-store");
