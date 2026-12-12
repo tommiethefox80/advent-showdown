@@ -29,7 +29,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const col=i=>COLORS[i%COLORS.length];
 let SCR=0,keyH=null;
-function newScreen(){SCR++;keyH=null;PUB.focus=null;PUB.q='';if(typeof CHOICE!=='undefined'&&CHOICE){CHOICE=null;PUB.choice=null}window.scrollTo(0,0);return SCR}
+function newScreen(){SCR++;keyH=null;PUB.focus=null;PUB.q='';if(typeof CHOICE!=='undefined'){CHOICE=null;PUB.choice=null}window.scrollTo(0,0);return SCR}
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(keyH)keyH(e)});
 const enterKey=fn=>e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();fn()}};
 function teamTag(i){const t=S.teams[i];return `<span class="ttag" style="--c:${col(i)}">${t.emoji} ${esc(t.name)}</span>`}
@@ -38,8 +38,15 @@ function lvlBadge(p){if(!p||!p.lvl)return '';return `<span class="tier">age ${es
 function spotlight(ti,p,msg){const t=S.teams[ti];return `<div class="spot" style="--c:${col(ti)}"><span class="spemo">${t.emoji}</span><div><div class="spname">${esc(p.name)} ${lvlBadge(p)}</div><div class="spteam">${esc(t.name)}${msg?' · '+msg:''}</div></div></div>`}
 function currentTurn(){const ti=S.turnTeam%S.teams.length,t=S.teams[ti];return{ti,t,p:t.players[t.pIdx%t.players.length]}}
 function advance(){const t=S.teams[S.turnTeam%S.teams.length];t.pIdx++;S.turnTeam=(S.turnTeam+1)%S.teams.length;save();renderTrack()}
-function award(ti,pts){if(!pts)return;S.teams[ti].score+=pts;logAward(ti,pts);scorePop(ti,pts);save();renderTrack();pushRemote();pushPub()}
-function splash(text,color){$('#splash').innerHTML=`<div style="--sc:${color||'#ffd166'}">${text}</div>`}
+function award(ti,pts){if(!pts)return;S.teams[ti].score+=pts;logAward(ti,pts);save();renderTrack();scorePop(ti,pts);pushRemote();pushPub()}
+function splash(text,color,big){if(!big)return band(text,'',color||'#ffd166');$('#splash').innerHTML=`<div style="--sc:${color||'#ffd166'}">${text}</div>`}
+// Right/wrong: a coloured band across the top of the TV plus a glow round the edge. It never sits over the question.
+let BANDT=null;
+function band(text,sub,color,ms){const b=$('#band');if(!b)return;clearTimeout(BANDT);
+ b.innerHTML=`<div class="bandin" style="--bc:${color}"><b>${text}</b>${sub?`<span>${sub}</span>`:''}</div>`;b.className='on';
+ BANDT=setTimeout(()=>{b.className=''},ms||1700)}
+function verdict(ok,sub,fast){const c=ok?'#22c55e':'#ef4444';band(ok?'✅ RIGHT!':'❌ WRONG!',sub||'',c,fast?1000:1900);
+ const g=$('#glow');if(g){g.style.setProperty('--gc',c);g.className='';void g.offsetWidth;g.className='on'}}
 function pickQ(lvl){const k=(LV[lvl]||LV[2]).pool,pool=Q[k]||Q.medium;let av=pool.filter(x=>!S.used.includes(x[0]));
  if(!av.length){S.used=S.used.filter(u=>!pool.some(x=>x[0]===u));av=pool}
  const x=av[Math.floor(Math.random()*av.length)];S.used.push(x[0]);save();return{q:x[0],a:x[1],opts:shuffle(x.slice(1))}}
@@ -48,9 +55,10 @@ function adapt(p,ok){if(!p)return null;
  if(ok){p.streak=Math.max(p.streak,0)+1;if(p.streak>=2&&p.lvl<maxLevel(p.age)){p.lvl++;p.streak=0;save();return'up'}}
  else{p.streak=Math.min(p.streak,0)-1;if(p.streak<=-2&&p.lvl>1){p.lvl--;p.streak=0;save();return'down'}}
  save();return null}
-function info(top,emo,html,after,rtitle){newScreen();$('#main').innerHTML=`${top}<div class="info"><div class="bigemo">${emo}</div><div class="infotext">${html}</div><button class="big" id="cont">Continue ➜</button></div>`;
+function info(top,emo,html,after,rtitle,tapTeam){newScreen();$('#main').innerHTML=`${top}<div class="info"><div class="bigemo">${emo}</div><div class="infotext">${html}</div><button class="big" id="cont">Continue ➜</button></div>`;
  const go=()=>{keyH=null;after()};$('#cont').onclick=go;keyH=enterKey(go);
- remote({title:rtitle||'',sub:$('.infotext').textContent,buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:go}]})}
+ remote({title:rtitle||'',sub:$('.infotext').textContent,buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:go}]});
+ if(tapTeam!=null)setChoice(tapTeam,['Next ➜'],()=>after(),[],rtitle||'',{kind:'go',hint:'Tap when you\'re ready'})}
 
 // ---------- realtime (TV side) ----------
 let LASTERR='',RC={rv:0},RCFN={},RTC=null,CODE='',HKEY='',HOSTON=false;const JOINED=new Set();
@@ -76,15 +84,18 @@ function pushPub(force){if(!RTC)return;const d=pubData();const k=JSON.stringify(
 // focus: {team, title, text, big} shown on that team's phones (other teams see whose turn it is)
 function focus(team,title,text,big){pub({focus:{team,title:cut(title,80),text:cut(text,200),big:!!big}})}
 function pub(patch){Object.assign(PUB,patch);pushPub()}
-function pflash(ti,pts,pid){PUB.flash={k:++FLASHK,ti,pts,pid:pid||null};pushPub()}
+function pflash(ti,pts,pid,ok,fast){PUB.flash={k:++FLASHK,ti,pts,pid:pid||null,ok:ok==null?pts>0:!!ok,fast:!!fast};pushPub()}
 // A shared team phone uses the id 'T:<team id>' and buzzes for the whole team (no age head start)
 function playerById(id){if(typeof id==='string'&&id.startsWith('T:')){const ti=S.teams.findIndex(t=>'T:'+t.id===id);return ti<0?null:{p:{id,name:S.teams[ti].name,age:99,shared:true},ti}}for(let ti=0;ti<S.teams.length;ti++){const p=S.teams[ti].players.find(x=>x.id===id);if(p)return{p,ti}}return null}
 
 // Big "+20 Team Reindeer" pop-up on the TV whenever points change (stacked if several land at once)
-function scorePop(ti,pts){const t=S.teams[ti];if(!t)return;const box=$('#pops');if(!box)return;
- const el=document.createElement('div');el.className='pop '+(pts>0?'up':'down');el.style.setProperty('--c',col(ti));
- el.innerHTML=`<span class="pe">${t.emoji}</span><span class="pn">${esc(t.name)}</span><b>${pts>0?'+':'−'}${Math.abs(pts)}</b><small>now ${t.score}</small>`;
- box.appendChild(el);setTimeout(()=>el.remove(),2600)}
+function scorePop(ti,pts){const t=S.teams[ti];if(!t)return;
+ const lane=document.querySelectorAll('#track .lane')[ti];
+ if(lane&&$('#track').style.display!=='none'){const el=document.createElement('div');el.className='lpop '+(pts>0?'up':'down');el.textContent=(pts>0?'+':'−')+Math.abs(pts);
+  lane.classList.remove('hit-up','hit-down');void lane.offsetWidth;lane.classList.add(pts>0?'hit-up':'hit-down');lane.appendChild(el);setTimeout(()=>el.remove(),1800);return}
+ const box=$('#pops');if(!box)return;const el=document.createElement('div');el.className='pop '+(pts>0?'up':'down');el.style.setProperty('--c',col(ti));
+ el.innerHTML=`<span class="pe">${t.emoji}</span><span class="pn">${esc(t.name)}</span><b>${pts>0?'+':'−'}${Math.abs(pts)}</b>`;
+ box.appendChild(el);setTimeout(()=>el.remove(),1800)}
 // ---------- undo: every host tap that changes scores is one undoable step ----------
 let LEDGER=[],OPENG=null;
 function logAward(ti,pts){if(!OPENG){OPENG={changes:[]};LEDGER.push(OPENG);if(LEDGER.length>40)LEDGER.shift();setTimeout(()=>{OPENG=null;pushRemote()},0)}OPENG.changes.push({ti,pts})}
@@ -95,10 +106,12 @@ function undoLast(){const g=LEDGER.pop();OPENG=null;if(!g)return pushRemote();
 // ---------- multiple choice on the phones ----------
 // While options are on screen, the answering team's phones show A–D buttons
 let CHOICE=null,CQ=0;
-function setChoice(team,opts,fn,dis,q){CQ++;CHOICE={qid:CQ,team,fn};pub({choice:{qid:CQ,team,q:cut(q||'',200),opts:opts.map(o=>cut(o,60)),dis:dis||[]}})}
+// x: {kind:'abcd'|'grid'|'go', hint, pass:'label'} — grid = door numbers, go = action buttons, pass = extra button sent as -1
+function setChoice(team,opts,fn,dis,q,x){x=x||{};CQ++;CHOICE={qid:CQ,team,fn,n:opts.length,pass:!!x.pass};
+ pub({choice:{qid:CQ,team,q:cut(q||'',200),opts:opts.map(o=>cut(o,60)),dis:dis||[],kind:x.kind||'abcd',hint:x.hint||'',pass:x.pass||''}})}
 function clearChoice(){if(!CHOICE&&!PUB.choice)return;CHOICE=null;pub({choice:null})}
 function onPick(d){if(!d||!CHOICE||d.qid!==CHOICE.qid)return;const r=playerById(d.pid);if(!r||r.ti!==CHOICE.team)return;
- const i=Number(d.i);if(!(i>=0&&i<4))return;const f=CHOICE.fn;CHOICE=null;ac();f(i)}
+ const i=Number(d.i);if(!(i>=0&&i<CHOICE.n)&&!(i===-1&&CHOICE.pass))return;const f=CHOICE.fn;CHOICE=null;ac();f(i)}
 
 // ---------- buzzers ----------
 // Younger players' buzzers switch on early
@@ -220,28 +233,32 @@ function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.ind
  main.innerHTML=`${o.top}<div class="qcard"><div class="stakes">${stakes}</div><div class="qtext">${esc(o.q.q)}</div><div class="opts">${o.q.opts.map((t,i)=>`<button class="opt"><span class="lt">${'ABCD'[i]}</span><span>${esc(t)}</span></button>`).join('')}</div><div class="qmsg" id="qmsg"></div><div class="qfoot" id="qfoot"></div></div>`;
  const btns=[...main.querySelectorAll('.opt')];let phase='main',who=o.ti,over=false,sq=[];
  const pname=o.pl?o.pl.name+' · ':'';
- const sendOpts=sub=>remote({title:o.q.q,sub,secret:'Answer: '+o.q.a,buttons:btns.map((b,i)=>b.disabled?null:{id:'o'+i,label:'ABCD'[i]+'  '+o.q.opts[i],kind:i===ci?'opt right':'opt',fn:()=>choose(i)}).filter(Boolean)});
+ const sendOpts=sub=>remote({title:o.q.q,sub,secret:'Answer: '+o.q.a,buttons:[...btns.map((b,i)=>b.disabled?null:{id:'o'+i,label:'ABCD'[i]+'  '+o.q.opts[i],kind:i===ci?'opt right':'opt',fn:()=>choose(i)}).filter(Boolean),...(phase==='steal'?[{id:'pass'+who,label:'🤷 They pass',kind:'',fn:()=>choose(-1)}]:[])]});
  const end=res=>{over=true;keyH=null;clearChoice();btns.forEach(b=>b.disabled=true);btns[ci].classList.add('right');
   if(o.auto){remote({title:o.q.q,sub:res.correct?'Correct!':'The answer was '+o.q.a,buttons:[]});setTimeout(()=>{if(tok===SCR)o.after(res)},res.correct?(res.lv?1300:800):1500);return}
   const go=()=>{keyH=null;o.after(res)};$('#qfoot').innerHTML=`<button class="big green" id="cont">Continue ➜</button>`;$('#cont').onclick=go;keyH=enterKey(go);
   remote({title:o.q.q,sub:$('#qmsg').textContent,buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:go}]})};
- const levelMsg=lv=>{if(lv==='up'){setTimeout(()=>{SFX.up();splash('LEVEL UP!','#7fffb2')},o.auto?0:900);return ` ${esc(o.pl.name)} moves up to <b>${LV[o.pl.lvl].name}</b>!`}
+ const levelMsg=lv=>{if(lv==='up'){setTimeout(()=>{SFX.up();if(!o.auto)splash('⬆️ LEVEL UP!','#7c3aed')},o.auto?0:2000);return ` ${esc(o.pl.name)} moves up to <b>${LV[o.pl.lvl].name}</b>!`}
   if(lv==='down'){SFX.down();return ` ${esc(o.pl.name)} drops to <b>${LV[o.pl.lvl].name}</b>.`}return ''};
- const choose=i=>{if(over||!btns[i]||btns[i].disabled)return;ac();
-  if(i===ci){const main1=phase==='main',pts=main1?o.win:o.stealPts;award(who,pts);SFX.right();if(!o.auto)splash(main1?'Correct!':'Stolen!');
+ const tname=k=>S.teams[k].emoji+' '+S.teams[k].name;
+ const choose=i=>{if(over)return;if(i===-1){if(phase!=='steal')return;ac();SFX.wrong();pflash(who,0,null,false);return missed(`${teamTag(who)} passed. `)}
+  if(!btns[i]||btns[i].disabled)return;ac();
+  if(i===ci){const main1=phase==='main',pts=main1?o.win:o.stealPts;award(who,pts);SFX.right();pflash(who,pts,null,true,o.auto);verdict(true,(main1?'':'Stolen! ')+tname(who)+' +'+pts,o.auto);
    const lv=main1?adapt(o.pl,true):null;
    $('#qmsg').innerHTML=`${teamTag(who)} +${pts} points.${levelMsg(lv)}`;end({correct:true,by:who,stolen:!main1,lv})}
   else{btns[i].classList.add('wrong');btns[i].disabled=true;SFX.wrong();
-   if(phase==='main'){const lv=adapt(o.pl,false);if(o.lose)award(o.ti,-o.lose);
+   if(phase==='main'){const lv=adapt(o.pl,false);if(o.lose)award(o.ti,-o.lose);pflash(o.ti,-(o.lose||0),null,false,o.auto);
     const lost=o.lose?`${teamTag(o.ti)} loses ${o.lose}. `:'';
-    if(o.steal&&n>1){sq=[...Array(n-1)].map((_,k)=>(o.ti+1+k)%n);phase='steal';stealTo(lost+levelMsg(lv))}
-    else{$('#qmsg').innerHTML=`${lost}The answer was <b>${esc(o.q.a)}</b>.${levelMsg(lv)}`;end({correct:false,lv})}}
-   else if(sq.length&&btns.filter(b=>!b.disabled).length>1)stealTo(`${teamTag(who)} missed too. `);
-   else{$('#qmsg').innerHTML=`No steal! The answer was <b>${esc(o.q.a)}</b>`;end({correct:false})}}};
+    if(o.steal&&n>1){sq=shuffle(S.teams.map((_,k)=>k).filter(k=>k!==o.ti));phase='steal';verdict(false,'🎲 '+tname(sq[0])+' can steal!');stealTo(lost+levelMsg(lv))}
+    else{verdict(false,'It was '+o.q.a,o.auto);$('#qmsg').innerHTML=`${lost}The answer was <b>${esc(o.q.a)}</b>.${levelMsg(lv)}`;end({correct:false,lv})}}
+   else{pflash(who,0,null,false);missed(`${teamTag(who)} missed too. `)}}};
+ // A steal missed or passed: on to the next team, or show the answer
+ const missed=pre=>{if(sq.length&&btns.filter(b=>!b.disabled).length>1){verdict(false,'🎲 '+tname(sq[0])+' can steal!');stealTo(pre)}
+  else{verdict(false,'It was '+o.q.a);$('#qmsg').innerHTML=`${pre}No steal! The answer was <b>${esc(o.q.a)}</b>`;end({correct:false})}};
  // Hand the question to the next team in the steal queue
- const stealTo=pre=>{clearChoice();who=sq.shift();splash('STEAL!','#ff6b6b');
+ const stealTo=pre=>{clearChoice();who=sq.shift();
   $('#qmsg').innerHTML=`${pre}${teamTag(who)} can steal it for ${o.stealPts} points!${sq.length?` <small>(then ${sq.map(teamTag).join(', ')})</small>`:''}`;
-  sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0),o.q.q)};
+  sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0),o.q.q,{hint:'STEAL for '+o.stealPts+' points! Tap your answer',pass:'🤷 No idea, pass it on'})};
  btns.forEach((b,i)=>b.onclick=()=>choose(i));
  setChoice(o.ti,o.q.opts,i=>choose(i),[],o.q.q);
  keyH=e=>{const k=e.key.toLowerCase();let i='1234'.indexOf(k);if(i<0)i='abcd'.indexOf(k);if(i>=0&&k.length===1)choose(i)};
@@ -250,15 +267,15 @@ function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.ind
 // ---------- open question (host reveals + judges) ----------
 function askOpen(o){const main=$('#main'),n=S.teams.length,sp=Math.max(5,Math.round(o.points/2));focus(o.ti,'Your question: answer out loud',o.q);
  main.innerHTML=`${o.top}<div class="qcard"><div class="stakes">Worth <b>+${o.points}</b>${n>1?` · a miss can be stolen for ${sp}`:''}</div><div class="qtext">${esc(o.q)}</div><div class="panel" id="op"></div></div>`;
- const sq=[...Array(Math.max(0,n-1))].map((_,k)=>(o.ti+1+k)%n);let who=o.ti,main1=true;
+ const sq=shuffle(S.teams.map((_,k)=>k).filter(k=>k!==o.ti));let who=o.ti,main1=true;const tn=k=>S.teams[k].emoji+' '+S.teams[k].name;
  const reveal=(msg)=>{SFX.door();$('#op').innerHTML=`<div class="answer">${esc(o.a)}</div><div>${msg}</div><div class="row"><button class="big green" id="cont">Continue ➜</button></div>`;
   pub({msg:'Answer: '+o.a});$('#cont').onclick=o.after;keyH=enterKey(o.after);
   remote({title:o.q,sub:'Answer showing on the TV',buttons:[{id:'cont',label:'Continue ➜',kind:'go',fn:o.after}]})};
  const ask=()=>{const pts=main1?o.points:sp;
   $('#op').innerHTML=main1?`<div>${teamTag(who)}, answer out loud!</div>`:`<div>${teamTag(who)} can steal it for ${pts} points!${sq.length?` <small>(then ${sq.map(teamTag).join(', ')})</small>`:''}</div>`;
   if(!main1)focus(who,'Steal!',o.q);
-  const yes=()=>{award(who,pts);SFX.right();splash(main1?'Correct!':'Stolen!');reveal(`${teamTag(who)} +${pts}`)};
-  const no=()=>{SFX.wrong();if(sq.length){main1=false;who=sq.shift();splash('STEAL!','#ff6b6b');ask()}else reveal(n>1?'Nobody got it!':'Not this time!')};
+  const yes=()=>{award(who,pts);SFX.right();pflash(who,pts,null,true);verdict(true,(main1?'':'Stolen! ')+tn(who)+' +'+pts);reveal(`${teamTag(who)} +${pts}`)};
+  const no=()=>{SFX.wrong();pflash(who,0,null,false);if(sq.length){main1=false;who=sq.shift();verdict(false,'🎲 '+tn(who)+' can steal!');ask()}else{verdict(false,'It was '+o.a);reveal(n>1?'Nobody got it!':'Not this time!')}};
   keyH=e=>{if(e.key==='y')yes();if(e.key==='n')no()};
   remote({title:o.q,sub:(main1?'':'STEAL! ')+S.teams[who].name+' answering. Were they right?',secret:'Answer: '+o.a,buttons:[{id:'y'+who,label:'✔ Right (+'+pts+')',kind:'go',fn:yes},{id:'n'+who,label:sq.length?'✘ Wrong, pass to '+S.teams[sq[0]].name:'✘ Wrong, show the answer',kind:'bad',fn:no}]})};
  ask()}
@@ -311,11 +328,18 @@ const ROUND_RULES={
  cracker:['Pass the cracker round your team, answering quick questions in turn on your phone.','It goes BANG at a random moment. Whoever is holding it costs the team 10 points!'],
  lightning:['90 seconds of rapid-fire questions, buzzers on the whole time.','Right +10, wrong −5 and a 3-second freeze.'],
  final:['First you see the category, then secretly bet on your phone.','Then the question. Type your team\'s answer on your phone.','Right wins your bet, wrong loses it. Then we crown the winner!']};
-function roundIntro(r){newScreen();renderTrack(true);const rules=ROUND_RULES[r.id]||[];
+const TURN_ROUNDS=['doors','family','code','cracker'];
+// Roll for who goes first: the names flick past on the TV, then land on a random team
+function diceRoll(el,first,done){const n=S.teams.length;let k=0,steps=12+Math.floor(Math.random()*n);const tok=SCR;
+ const tick=()=>{if(tok!==SCR||!el.isConnected)return;const i=steps<=0?first:(k++)%n;el.innerHTML=`🎲 ${teamTag(i)}${steps<=0?' goes first!':''}`;
+  if(steps-->0){tone(500+Math.random()*400,0,.04,'square',.04);setTimeout(tick,70+ (12-Math.min(12,steps))*12)}else{el.classList.add('landed');SFX.door&&SFX.door();done&&done()}};tick()}
+function roundIntro(r){newScreen();renderTrack(true);const rules=ROUND_RULES[r.id]||[];const turns=TURN_ROUNDS.includes(r.id)&&S.teams.length>1;
+ const first=Math.floor(Math.random()*S.teams.length);
  pub({phase:'wait',round:r.name,who:null,msg:'Next round: '+r.name});
- $('#main').innerHTML=`${head(r.emo+' '+r.name)}<div class="howto"><div class="bigemo">${r.emo}</div><h2 class="htitle">How this round works</h2><ul class="hlist">${rules.map(x=>`<li>${x}</li>`).join('')}</ul>
+ $('#main').innerHTML=`${head(r.emo+' '+r.name)}<div class="howto"><div class="bigemo">${r.emo}</div><h2 class="htitle">How this round works</h2><ul class="hlist">${rules.map(x=>`<li>${x}</li>`).join('')}</ul>${turns?'<div class="dice" id="dice"></div>':''}
  <div class="row center"><button class="ghost" onclick="toHub()">◀ Rounds</button> <button class="big green" id="rgo">▶ Start the round</button></div></div>`;
- const go=()=>{keyH=null;r.go()};$('#rgo').onclick=go;keyH=enterKey(go);
+ const go=()=>{keyH=null;if(turns){S.turnTeam=first;save();renderTrack()}r.go()};$('#rgo').onclick=go;keyH=enterKey(go);
+ if(turns)diceRoll($('#dice'),first,()=>{S.turnTeam=first;renderTrack()});
  remote({title:r.emo+' '+r.name,sub:'The rules are on the TV',buttons:[{id:'rgo',label:'▶ Start the round',kind:'go',fn:go},{id:'rback',label:'◀ Rounds',kind:'',fn:toHub}]})}
 function askReset(){$('#rs').innerHTML=`Reset all scores and start again? <button class="ghost" onclick="resetGame()">Yes, reset</button> <button class="ghost" onclick="toHub()">Cancel</button>`}
 function resetGame(){LEDGER=[];FI=null;IN=null;S.teams.forEach(t=>{t.score=0;t.pIdx=0;t.players.forEach(p=>{p.lvl=startLevel(p.age);p.streak=0})});S.turnTeam=0;S.played={};S.doors=null;save();renderTrack();toHub();splash('New game!','#7fffb2');pub({msg:'New game! Scores reset to 0'});pushPub(true);pushRemote()}
@@ -343,7 +367,7 @@ function delPlayer(i,j){S.teams[i].players.splice(j,1);save();renderSetup()}
 function startGame(){S.teams.forEach(t=>{t.players=t.players.filter(p=>p.name.trim());t.name=t.name.trim()||'Team';if(typeof t.score!=='number')t.score=0;if(typeof t.pIdx!=='number')t.pIdx=0});
  const noAge=S.teams.flatMap(t=>t.players).find(p=>!(+p.age>0));if(noAge){renderSetup();$('#err').textContent=`Please give ${noAge.name} an age.`;return}
  const bad=S.teams.find(t=>!t.players.length);if(bad){renderSetup();$('#err').textContent=`${bad.name} needs at least one named player.`;return}
- S.started=true;save();ac();SFX.jingle();startChoice()}
+ S.turnTeam=Math.floor(Math.random()*S.teams.length);S.started=true;save();ac();SFX.jingle();startChoice();setTimeout(()=>band('🎲 '+S.teams[S.turnTeam].emoji+' '+S.teams[S.turnTeam].name+' starts!','','#7c3aed',2500),600)}
 function startChoice(){newScreen();renderTrack(true);pub({phase:'wait',round:'',who:null,msg:'The game is about to start!'});
  $('#main').innerHTML=`<div class="info"><div class="bigemo">🎄</div><h1 class="title">Let's play!</h1><p class="sub">Want a quick run-through of how the game works first?</p><div class="row center"><button class="big green" onclick="howTo(0)">📖 Show how to play</button> <button class="ghost" onclick="toHub()">Skip to the rounds ➜</button></div></div>`;
  remote({title:"Let's play!",sub:'Show the instructions on the TV first?',buttons:[{id:'ht',label:'📖 Show how to play',kind:'go',fn:()=>howTo(0)},{id:'skip',label:'Skip to the rounds ➜',kind:'',fn:toHub}]})}
@@ -393,29 +417,34 @@ function renderDoors(){newScreen();const {ti,p}=currentTurn();focus(ti,p.name+',
  $('#main').innerHTML=`${head('Advent Doors')}${spotlight(ti,p,'pick a door!')}<div class="doors">${S.doors.map((d,i)=>`<button class="door ${d.open?'open':''}" ${d.open?'disabled':''} onclick="openDoor(${i})">${d.open?DOOR_ICON[d.type]:d.n}</button>`).join('')}</div>
  <div class="center" style="margin-top:.8em"><button class="ghost sm" onclick="endDoors()">End this round</button></div>`;
  const doorBtns=S.doors.map((d,i)=>({d,i})).filter(x=>!x.d.open).sort((a,b)=>a.d.n-b.d.n).map(x=>({id:'d'+x.d.n,label:String(x.d.n),kind:'door',fn:()=>openDoor(x.i)}));
- remote({title:'Advent Doors',sub:p.name+' ('+S.teams[ti].name+') picks a door',buttons:[...doorBtns,{id:'end',label:'End this round',kind:'',fn:endDoors}]})}
+ remote({title:'Advent Doors',sub:p.name+' ('+S.teams[ti].name+') picks a door',buttons:[...doorBtns,{id:'end',label:'End this round',kind:'',fn:endDoors}]});
+ // The team picks its door on its phones
+ const shut=S.doors.map((d,i)=>({d,i})).filter(x=>!x.d.open).sort((a,b)=>a.d.n-b.d.n);
+ setChoice(ti,shut.map(x=>String(x.d.n)),k=>openDoor(shut[k].i),[],'🚪 Advent Doors',{kind:'grid',hint:p.name+', pick a door!'})}
 function endDoors(){S.played.doors=true;save();toHub()}
 function openDoor(i){const d=S.doors[i];if(!d||d.open)return;d.open=true;save();ac();SFX.door();newScreen();
  const {ti,t,p}=currentTurn();const top=`${head('Advent Doors · Door '+d.n)}${spotlight(ti,p)}`,L=LV[p.lvl];
  const next=()=>{advance();renderDoors()};const rt='Door '+d.n;
  if(d.type==='q')askMC({top,q:pickQ(p.lvl),ti,pl:p,win:L.win,lose:L.lose,stealPts:Math.round(L.win/2),steal:true,after:next});
  else if(d.type==='double'){splash('Double points!');askMC({top:top+'<div class="bank center">✨ Double points door! ✨</div>',q:pickQ(p.lvl),ti,pl:p,win:L.win*2,lose:L.lose*2,stealPts:L.win,steal:true,after:next})}
- else if(d.type==='bonus'){award(ti,15);SFX.right();info(top,'🎁',`A present! ${teamTag(ti)} gets 15 free points`,next,rt)}
- else if(d.type==='grinch'){award(ti,-15);SFX.grinch();splash("GRINCH'D!",'#7ddc3a');info(top,'😈',`The Grinch stole 15 points from ${teamTag(ti)}!`,next,rt)}
+ else if(d.type==='bonus'){award(ti,15);SFX.right();info(top,'🎁',`A present! ${teamTag(ti)} gets 15 free points`,next,rt,ti)}
+ else if(d.type==='grinch'){award(ti,-15);SFX.grinch();splash("GRINCH'D!",'#7ddc3a',1);info(top,'😈',`The Grinch stole 15 points from ${teamTag(ti)}!`,next,rt,ti)}
  else{const others=S.teams.map((_,k)=>k).filter(k=>k!==ti);let tg=others.reduce((a,b)=>S.teams[b].score>S.teams[a].score?b:a);
   if(S.teams[tg].score<=t.score)tg=others.reduce((a,b)=>S.teams[b].score<S.teams[a].score?b:a);
-  const a=t.score;t.score=S.teams[tg].score;S.teams[tg].score=a;save();renderTrack();SFX.fanfare();splash('SWAP!','#8ecae6');
-  info(top,'🔄',`${teamTag(ti)} swaps scores with ${teamTag(tg)}!`,next,rt)}}
+  const a=t.score;t.score=S.teams[tg].score;S.teams[tg].score=a;save();renderTrack();SFX.fanfare();splash('SWAP!','#8ecae6',1);
+  info(top,'🔄',`${teamTag(ti)} swaps scores with ${teamTag(tg)}!`,next,rt,ti)}}
 
 // ---------- round: Code Breaker ----------
 let CB=null;
-function startCode(){CB={order:S.teams.map((_,k)=>(S.turnTeam+k)%S.teams.length),k:0};codeIntro()}
+const turnOrder=()=>{const f=S.turnTeam%S.teams.length;return [f,...shuffle(S.teams.map((_,k)=>k).filter(k=>k!==f))]};
+function startCode(){CB={order:turnOrder(),k:0};codeIntro()}
 function codeIntro(){newScreen();const ti=CB.order[CB.k],team=S.teams[ti];focus(ti,'Your team is up next!','Code Breaker: 60 seconds. The codes appear here too, so your reader can read from the phone.');const rd=team.players[team.pIdx%team.players.length];
  $('#main').innerHTML=`${head('Code Breaker')}<div class="info"><div class="bigemo">🔐</div><div class="infotext">${teamTag(ti)} it's your turn!</div>
  <p style="font-size:1.2em"><b>${esc(rd.name)}</b> reads each code out loud. Read it quickly and the words start to sound like something else!<br>The rest of ${esc(team.name)} shouts out the real phrase. <b>+10</b> for each one you crack in <b>60 seconds</b>.<br>Other teams: no helping!</p>
  <button class="big" id="go">🔓 Start the clock</button></div>`;
  $('#go').onclick=codeRun;keyH=enterKey(codeRun);
- remote({title:'Code Breaker',sub:S.teams[ti].name+' · '+rd.name+' reads',buttons:[{id:'go',label:'🔓 Start the clock',kind:'go',fn:codeRun}]})}
+ remote({title:'Code Breaker',sub:S.teams[ti].name+' · '+rd.name+' reads',buttons:[{id:'go',label:'🔓 Start the clock',kind:'go',fn:codeRun}]});
+ setChoice(ti,['🔓 Start the clock'],()=>codeRun(),[],'Code Breaker · '+rd.name+' reads the codes from this phone',{kind:'go',hint:'Ready when you are'})}
 // Code difficulty: by how many words the real phrase has (1–2 easy, 3 medium, 4+ hard)
 const codeTier=c=>{const w=c[1].split(/\s+/).length;return w<=2?1:w<=3?2:3};
 const CODE_PTS={1:10,2:15,3:20},CODE_NAME={1:'Easy',2:'Medium',3:'Hard'};
@@ -430,14 +459,14 @@ function codeRun(){const tok=newScreen(),ti=CB.order[CB.k],team=S.teams[ti],DUR=
  const show=()=>{cur=nextCode(seen++);const tr=codeTier(cur);$('#ctier').innerHTML=`<span class="tierb t${tr}">${CODE_NAME[tr]} · +${CODE_PTS[tr]}</span>`;focus(ti,'Read this out loud!',cur[0],true);$('#ccard').innerHTML=esc(cur[0]);$('#ccard').classList.remove('pop');void $('#ccard').offsetWidth;$('#ccard').classList.add('pop');
   remote({title:'🔐 '+cur[0],sub:team.name+' · cracked '+got,secret:'Answer: '+cur[1],buttons:[{id:'y'+got+'_'+cur[0].length,label:'✔ Cracked it! (+'+CODE_PTS[codeTier(cur)]+')',kind:'go',fn:yes},{id:'s'+cur[0],label:'⏭ Skip',kind:'',fn:skip}]})};
  const flash=t=>{$('#cans').textContent=t;setTimeout(()=>{if(tok===SCR&&$('#cans')&&$('#cans').textContent===t)$('#cans').textContent=''},1400)};
- const yes=()=>{if(done)return;got++;const v=CODE_PTS[codeTier(cur)];score+=v;award(ti,v);SFX.right();flash('✔ '+cur[1]);$('#cgot').textContent='Cracked: '+got;show()};
- const skip=()=>{if(done)return;SFX.wrong();flash('⏭ It was: '+cur[1]);show()};
+ const yes=()=>{if(done)return;got++;const v=CODE_PTS[codeTier(cur)];score+=v;award(ti,v);SFX.right();verdict(true,'+'+v,true);flash('✔ '+cur[1]);$('#cgot').textContent='Cracked: '+got;show()};
+ const skip=()=>{if(done)return;SFX.wrong();band('⏭ SKIPPED','It was: '+cur[1],'#64748b',1000);flash('⏭ It was: '+cur[1]);show()};
  $('#cy').onclick=yes;$('#cs').onclick=skip;keyH=e=>{const k=e.key.toLowerCase();if(k==='y'||k==='enter')yes();if(k==='s'||k==='n')skip()};
  show();
  const loop=()=>{if(tok!==SCR||done)return;const el=performance.now()-t0,left=Math.max(0,DUR-el),sec=Math.ceil(left/1000);
   $('#tbar').style.width=(left/DUR*100)+'%';$('#clock').textContent=sec;if(sec!==lastSec){lastSec=sec;if(sec<=10)SFX.tick();$('#clock').classList.toggle('hurry',sec<=10)}
   if(left<=0)return finish();requestAnimationFrame(loop)};requestAnimationFrame(loop);
- const finish=()=>{done=true;keyH=null;SFX.bang();splash("TIME'S UP!",'#ff6b6b');team.pIdx++;save();CB.k++;const last=CB.k>=CB.order.length;if(last){S.played.code=true;save()}
+ const finish=()=>{done=true;keyH=null;SFX.bang();splash("TIME'S UP!",'#ff6b6b',1);team.pIdx++;save();CB.k++;const last=CB.k>=CB.order.length;if(last){S.played.code=true;save()}
   newScreen();$('#main').innerHTML=`${head('Code Breaker')}<div class="info"><div class="bigemo">⏰</div><div class="infotext">${teamTag(ti)} cracked ${got} code${got===1?'':'s'}: +${score}</div>
   <p style="font-size:1.3em">The last one was <b>${esc(cur[0])}</b> = <b>${esc(cur[1])}</b></p><button class="big" id="cont">${last?'Back to rounds':'Next team ➜'}</button></div>`;
   const go=last?toHub:codeIntro;$('#cont').onclick=go;keyH=enterKey(go);
@@ -445,14 +474,15 @@ function codeRun(){const tok=newScreen(),ti=CB.order[CB.k],team=S.teams[ti],DUR=
 
 // ---------- round: Cracker Pass ----------
 let CR=null;
-function startCracker(){CR={order:S.teams.map((_,k)=>(S.turnTeam+k)%S.teams.length),k:0};crackerIntro()}
+function startCracker(){CR={order:turnOrder(),k:0};crackerIntro()}
 function crackerHTML(cls,spd){return `<div class="cracker ${cls||''}" style="--spd:${spd||.5}s"><i class="end l"></i><i class="body"></i><i class="end r"></i></div>`}
 function crackerIntro(){newScreen();const ti=CR.order[CR.k];focus(ti,'Your team is up next!','Cracker Pass: answer on this phone, quick, before it goes BANG!');
  $('#main').innerHTML=`${head('Cracker Pass')}<div class="info">${crackerHTML('idle')}<div class="infotext">${teamTag(ti)} it's your turn!</div>
  <p>Take turns answering as fast as you can. Harder questions are worth more.<br>The cracker could go off at any moment. Whoever is holding it when it goes <b>BANG</b> costs the team <b>10 points</b>.</p>
  <button class="big" id="go">🎉 Start!</button></div>`;
  $('#go').onclick=crackerRun;keyH=enterKey(crackerRun);
- remote({title:'Cracker Pass',sub:S.teams[ti].name+' get ready',buttons:[{id:'go',label:'🎉 Start!',kind:'go',fn:crackerRun}]})}
+ remote({title:'Cracker Pass',sub:S.teams[ti].name+' get ready',buttons:[{id:'go',label:'🎉 Start!',kind:'go',fn:crackerRun}]});
+ setChoice(ti,['🎉 Start!'],()=>crackerRun(),[],'Cracker Pass',{kind:'go',hint:'Ready when you are'})}
 function crackerRun(){const tok=newScreen(),ti=CR.order[CR.k],team=S.teams[ti],fuse=22000+Math.random()*23000,t0=performance.now();
  let holder=team.pIdx,banked=0,done=false;
  const spd=()=>Math.max(.07,.6-.55*((performance.now()-t0)/fuse));
@@ -461,7 +491,7 @@ function crackerRun(){const tok=newScreen(),ti=CR.order[CR.k],team=S.teams[ti],f
   askMC({top:`${head('Cracker Pass')}<div class="crow">${spotlight(ti,p,'holding the cracker!')}${crackerHTML('mini',spd())}<div class="bank">This turn: +${banked}</div></div>`,q:pickQ(p.lvl),ti,pl:p,win:w,lose:0,steal:false,auto:true,
    after:r=>{if(done)return;if(r.correct)banked+=w;holder++;next()}})};
  next();
- setTimeout(()=>{if(tok!==SCR)return;done=true;clearInterval(iv);keyH=null;const p=team.players[holder%team.players.length];award(ti,-10);SFX.bang();splash('BANG!','#ff4d4d');
+ setTimeout(()=>{if(tok!==SCR)return;done=true;clearInterval(iv);keyH=null;const p=team.players[holder%team.players.length];award(ti,-10);SFX.bang();splash('BANG!','#ff4d4d',1);
   team.pIdx=holder+1;save();CR.k++;const last=CR.k>=CR.order.length;if(last){S.played.cracker=true;save()}
   newScreen();$('#main').innerHTML=`${head('Cracker Pass')}<div class="info"><div class="bigemo">💥</div><div class="infotext">${esc(p.name)} was holding the cracker! −10</div>
   <p style="font-size:1.3em">${teamTag(ti)} answered for <b>+${banked}</b> this turn, so <b>${banked-10>=0?'+':''}${banked-10}</b> overall.</p>
@@ -517,12 +547,14 @@ function introJudge(p,ti){const s=IN.list[IN.k];const m={t:null,a:null,y:null};
    {id:'yn'+m.y,label:(m.y==='no'?'❌ ':'')+'Year wrong / no guess',kind:'',fn:()=>{m.y='no';draw()}},
    ...(all?[{id:'ok',label:'Confirm ➜',kind:'go',fn:confirm}]:[])]})};
  const confirm=()=>{let pts=(m.t?10:0)+(m.a?10:0)+(m.y==='exact'?5:m.y==='close'?2:0);
-  if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id);if(pts>0){SFX.right();splash('+'+pts,'#7fffb2')}else SFX.wrong();
+  if(!pts&&p.age>8)pts=-5;if(pts)award(ti,pts);pflash(ti,pts,p.id,pts>0);if(pts>0)SFX.right();else SFX.wrong();
+  const parts=[m.t&&'title',m.a&&'artist',m.y==='exact'&&'year',m.y==='close'&&'nearly the year'].filter(Boolean);
+  verdict(pts>0,parts.length?S.teams[ti].emoji+' Got the '+parts.join(' + ')+' · '+(pts>0?'+':'')+pts:S.teams[ti].emoji+' '+S.teams[ti].name+(pts?' '+pts:''));
   const miss=[!m.t&&'title',!m.a&&'artist'].filter(Boolean);
-  const q=S.teams.map((_,i)=>(ti+1+i)%S.teams.length).filter(i=>i!==ti);
+  const q=shuffle(S.teams.map((_,i)=>i).filter(i=>i!==ti));
   if(miss.length&&q.length)introSteal(q,miss,m,ti,pts,[],{});else introReveal(m,ti,pts)};
  draw()}
-function introSteal(q,miss,m,ti,pts,steals,stolen){const s=IN.list[IN.k];const sti=q[0];const got={};miss.forEach(k=>got[k]=null);splash('STEAL!','#ff6b6b');
+function introSteal(q,miss,m,ti,pts,steals,stolen){const s=IN.list[IN.k];const sti=q[0];const got={};miss.forEach(k=>got[k]=null);if(steals.length)setTimeout(()=>band('🎲 STEAL!',S.teams[sti].emoji+' '+S.teams[sti].name+' has a go','#f97316',1500),1000);else setTimeout(()=>band('🎲 STEAL!',S.teams[sti].emoji+' '+S.teams[sti].name+' has a go','#f97316',1500),1900);
  // Show the parts already won (by the buzzing team or earlier steals); keep the missed ones hidden
  const shown={t:m.t||stolen.title,a:m.a||stolen.artist,y:true};
  const left=q.length>1?`<div class="infotext small">If they miss, it passes to ${q.slice(1).map(teamTag).join(', ')}</div>`:'';
@@ -530,7 +562,7 @@ function introSteal(q,miss,m,ti,pts,steals,stolen){const s=IN.list[IN.k];const s
  $('#ip').innerHTML=`<div class="infotext">${teamTag(ti)} ${pts>=0?'+':''}${pts}${sofar}</div>${introCard(s,shown,m)}<div class="infotext">${teamTag(sti)} can steal the <b>${miss.join(' and ')}</b> for 5 points each!</div>${left}`;
  pub({msg:'STEAL: '+S.teams[sti].name+' can name the '+miss.join(' and ')});
  focus(sti,'Steal!','Can you name the '+miss.join(' and ')+'? Shout it out!');
- const done=()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp);SFX.right()}else SFX.wrong();
+ const done=()=>{const sp=miss.filter(k=>got[k]).length*5;if(sp){award(sti,sp);pflash(sti,sp,null,true);SFX.right();verdict(true,'Stolen! '+S.teams[sti].emoji+' +'+sp)}else{SFX.wrong();pflash(sti,0,null,false);verdict(false,S.teams[sti].emoji+' '+S.teams[sti].name+' missed',true)}
   miss.forEach(k=>{if(got[k])stolen[k]=true});const all=steals.concat({sti,sp});const rest=miss.filter(k=>!got[k]);
   if(rest.length&&q.length>1)introSteal(q.slice(1),rest,m,ti,pts,all,stolen);else introReveal(m,ti,pts,{steals:all})};
  const draw=()=>{const all=miss.every(k=>got[k]!==null);
@@ -573,8 +605,8 @@ function bellQ(){newScreen();const tok=SCR,k=BELL.k,kind=BELL_PLAN[k],elves=kind
  function showOpts(){optsShown=true;$('#bopts').classList.remove('hidden');SFX.door();stakes();pub({msg:'Options on the TV, half points now'});
   tm=phaseTimer(8000,()=>reveal(null),l=>{const b=$('#btbar');if(b)b.style.width=(l/8000*100)+'%'})}
  function onWin(p,ti){if(fin)return;tm&&tm.pause();$('#bp').innerHTML=winnerHTML(p,ti,optsShown?'tap your answer on your phone, or say it':'');answerClock(5);
-  const right=()=>{clearChoice();const pts=win();award(ti,pts);pflash(ti,pts,p.id);SFX.right();splash('Correct!');reveal(ti)};
-  const wrong=()=>{clearChoice();const pen=p.age<=8?0:lose();if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();frozen.add(ti);
+  const right=()=>{clearChoice();const pts=win();award(ti,pts);pflash(ti,pts,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+pts);reveal(ti)};
+  const wrong=()=>{clearChoice();const pen=p.age<=8?0:lose();if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
    if(!canBuzzTeams(frozen,(pp,tt)=>!elves||pp.age<=11).length)return reveal(null);
    $('#bp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out. Anyone else?</div>`;rearm();tm&&tm.resume()};
   if(optsShown)setChoice(ti,q.opts,i=>{if(fin)return;if(i===ci)right();else{$('#bo'+i).classList.add('wrong');wrong()}},[],q.q);
@@ -610,8 +642,8 @@ function frostyItem(){const tok=newScreen(),it=FR.items[FR.k],n=S.teams.length,D
   const go=()=>{FR.k++;if(FR.k>=FR.items.length){S.played.frosty=true;save();toHub()}else frostyItem()};$('#nx').onclick=go;keyH=enterKey(go);
   remote({title:it.a,sub:winner==null?'No points this time':S.teams[winner].name+' got it!',buttons:[{id:'nx',label:lastI?'Back to rounds':'Next clue ➜',kind:'go',fn:go}]})};
  function buzz(p,i){if(fin)return;run=false;const v=pts();
-  const right=()=>{award(i,v);pflash(i,v,p.id);SFX.right();splash('Correct!');reveal(i)};
-  const wrong=()=>{SFX.wrong();pflash(i,0,p.id);locked.add(i);$('#bz'+i).disabled=true;if(locked.size>=n)return reveal(null);run=true;waiting()};
+  const right=()=>{award(i,v);pflash(i,v,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[i].emoji+' +'+v);reveal(i)};
+  const wrong=()=>{SFX.wrong();pflash(i,0,p.id,false);verdict(false,S.teams[i].emoji+' '+S.teams[i].name+' frozen out');locked.add(i);$('#bz'+i).disabled=true;if(locked.size>=n)return reveal(null);run=true;waiting()};
   $('#fp').innerHTML=`${winnerHTML(p,i,'for '+v+' points')}`;answerClock(5);
   remote({title:p.name+' ('+S.teams[i].name+') buzzed for '+v,sub:'Are they right?',secret:'Answer: '+it.a,buttons:[{id:'fy',label:'✔ Right',kind:'go',fn:right},{id:'fn',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  S.teams.forEach((_,i)=>$('#bz'+i).onclick=()=>hostBuzz(i));
@@ -633,8 +665,8 @@ function riddleItem(){newScreen();const it=RD.items[RD.k],n=S.teams.length,froze
   $('#rst').innerHTML=`Clue ${shown} of 3 · right answer <b>+${pts()}</b> · wrong <b>−5</b> (no penalty for 8 and under)`;pub({msg:'Clue '+shown+' of 3: buzz if you know it!'});
   tm&&tm.stop();tm=phaseTimer(12000,showNext,l=>{const b=$('#rtbar');if(b)b.style.width=(l/12000*100)+'%'});hostRemote()}
  function onWin(p,ti){if(fin)return;tm&&tm.pause();const v=pts();$('#rp').innerHTML=winnerHTML(p,ti,'for '+v+' points');answerClock(5);
-  const right=()=>{award(ti,v);pflash(ti,v,p.id);SFX.right();splash('Correct!');reveal(ti)};
-  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();frozen.add(ti);
+  const right=()=>{award(ti,v);pflash(ti,v,p.id,true);SFX.right();verdict(true,p.name+' · '+S.teams[ti].emoji+' +'+v);reveal(ti)};
+  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false);SFX.wrong();verdict(false,S.teams[ti].emoji+' '+S.teams[ti].name+' frozen out'+(pen?' · −'+pen:''));frozen.add(ti);
    if(frozen.size>=n)return reveal(null);$('#rp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out of this riddle.</div>`;rearm();tm&&tm.resume();hostRemote()};
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed for '+v,sub:'What am I?',secret:'Answer: '+it.a,buttons:[{id:'y',label:'✔ Right (+'+v+')',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  function reveal(){if(fin)return;fin=true;tm&&tm.stop();disarm('reveal');pub({msg:'It was: '+it.a});it.c.forEach((_,i)=>$('#rl'+i).classList.add('on'));
@@ -657,11 +689,11 @@ function lightningRun(){const tok=newScreen();keyH=null;let q=null,qt=null,over=
   armBuzzers({onWin});qt=phaseTimer(10000,()=>{$('#lp').innerHTML=`<div>It was <b>${esc(q.a)}</b></div>`;setTimeout(nextQ,1200)});hostRemote()}
  function hostRemote(){remote({title:q.q,sub:'Lightning Buzz · buzzers live',secret:'Answer: '+q.a,buttons:[...hostBuzzButtons(),{id:'sk'+count,label:'Skip question',kind:'',fn:nextQ}]})}
  function onWin(p,ti){if(over)return;main.pause();qt.pause();$('#lp').innerHTML=winnerHTML(p,ti);answerClock(4);
-  const right=()=>{award(ti,10);pflash(ti,10,p.id);SFX.right();$('#lp').innerHTML=`<div class="answer">✔ ${esc(q.a)}</div>`;pub({msg:'✔ '+q.a});remote({title:'✔ '+q.a,sub:'Next question coming…',buttons:[]});setTimeout(()=>{if(over)return;main.resume();nextQ()},1500)};
-  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();$('#lp').innerHTML=`<div>❄️ ${esc(p.name)} is frozen for 3 seconds</div>`;
+  const right=()=>{award(ti,10);pflash(ti,10,p.id,true,true);SFX.right();verdict(true,p.name+' +10',true);$('#lp').innerHTML=`<div class="answer">✔ ${esc(q.a)}</div>`;pub({msg:'✔ '+q.a});remote({title:'✔ '+q.a,sub:'Next question coming…',buttons:[]});setTimeout(()=>{if(over)return;main.resume();nextQ()},1500)};
+  const wrong=()=>{const pen=p.age<=8?0:5;if(pen)award(ti,-pen);pflash(ti,-pen,p.id,false,true);SFX.wrong();verdict(false,p.name+' frozen 3s',true);$('#lp').innerHTML=`<div>❄️ ${esc(p.name)} is frozen for 3 seconds</div>`;
    armBuzzers({onWin});lockPlayer(p.id,3000);main.resume();qt.resume();hostRemote()};
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:q.q,secret:'Answer: '+q.a,buttons:[{id:'y',label:'✔ Right (+10)',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
- function end(){over=true;qt&&qt.stop();disarm('reveal');SFX.bang();splash("TIME'S UP!",'#ff6b6b');S.played.lightning=true;save();
+ function end(){over=true;qt&&qt.stop();disarm('reveal');SFX.bang();splash("TIME'S UP!",'#ff6b6b',1);S.played.lightning=true;save();
   setTimeout(()=>info(head('⚡ Lightning Buzz'),'⏰',`Time's up! ${count} questions in 90 seconds.`,toHub,'Lightning Buzz'),1200)}
  nextQ()}
 

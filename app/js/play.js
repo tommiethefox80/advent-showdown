@@ -164,7 +164,11 @@ function render() {
       <button class="big green" id="betlock" style="margin-top:.8em">🔒 Lock in ${bet}</button>`}`;
   } else if (ch && ch.team === m.t) {
     if (pickedQ === ch.qid) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
-    else { cls = 'choose'; body = `${ch.q ? `<div class="pq">${esc(ch.q)}</div>` : ''}<div class="bsub">Tap your answer</div><div class="choices">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>`; }
+    else {
+      cls = 'choose'; const kind = ch.kind || 'abcd';
+      const btn = (t, i) => kind === 'abcd' ? `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>` : `<button class="choice ${kind}" data-i="${i}"><span>${esc(t)}</span></button>`;
+      body = `${ch.q ? `<div class="pq">${esc(ch.q)}</div>` : ''}<div class="bsub">${esc(ch.hint || 'Tap your answer')}</div><div class="choices ${kind}">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : btn(t, i)).join('')}</div>${ch.pass ? `<button class="choice passbtn" data-i="-1"><span>${esc(ch.pass)}</span></button>` : ''}`;
+    }
   } else if (ch && ph !== 'armed' && ph !== 'answering') {
     const ct = (ST.teams || [])[ch.team] || {};
     body = `<div class="bigicon">🤔</div><div class="bstate">${esc(ct.e || '')} ${esc(ct.n || '')} is answering</div>${ch.q ? `<div class="bsub">${esc(ch.q)}</div>` : ''}`;
@@ -191,19 +195,19 @@ function render() {
     body = `<div class="bigicon">${ph === 'lobby' ? '🎄' : ph === 'reveal' ? '👀' : '📺'}</div><div class="bstate">${esc(ST.msg || 'Watch the TV')}</div>`;
   }
   const fl = ST.flash; let flashHtml = '';
-  if (fl && fl.k > lastFlash) { lastFlash = fl.k; if (fl.ti === m.t) { flashHtml = `<div class="flash ${fl.pts > 0 ? 'good' : fl.pts < 0 ? 'bad' : 'meh'}">${fl.pts > 0 ? '✔ +' + fl.pts : fl.pts < 0 ? '✘ ' + fl.pts : '✘'}</div>`; } }
+  if (fl && fl.k > lastFlash) { lastFlash = fl.k; if (fl.ti === m.t) { const ok = fl.ok === true || (fl.ok == null && fl.pts > 0); flashHtml = `<div class="flash ${ok ? 'good' : 'bad'}${fl.fast ? ' fast' : ''}"><div class="fbig">${ok ? '✔' : '✘'}</div><div class="fword">${ok ? 'RIGHT!' : 'WRONG!'}</div><div class="fpts">${fl.pts ? (fl.pts > 0 ? '+' : '−') + Math.abs(fl.pts) + ' points' : ''}</div></div>`; } }
   screen(`<div class="player ${cls}" style="--tc:${okColor(team.c)}">
    <div class="pbar"><span>${esc(team.e || '')} <b>${esc(m.n)}</b> · ${esc(team.n || '')}</span><span>${C && C.connected ? '<span class="ok">●</span>' : '<span class="bad">reconnecting…</span>'} <button class="ghost sm" id="notme">not me</button></span></div>
    ${ST.round ? `<div class="pround">${esc(ST.round)}</div>` : ''}
    <div class="pbody">${body}</div>
    <div class="pscores">${(ST.teams || []).map((t, i) => `<span style="--c:${okColor(t.c)}" class="${i === m.t ? 'mine' : ''}">${esc(t.e)} ${esc(t.s)}</span>`).join('')}</div>
    <div class="center">${leaveBtn()}</div>
-   ${flashHtml}</div>`);
+   </div>`);
   $('#leave').onclick = leaveGame;
   $('#notme').onclick = () => { PID = null; try { localStorage.removeItem('acs-pid-' + CODE); } catch (e) { } render(); };
   document.querySelectorAll('.choice').forEach(b => b.addEventListener('pointerdown', e => {
     e.preventDefault(); const i = +b.dataset.i, c2 = ST.choice; if (!c2) return;
-    C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '');
+    C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = i < 0 ? (c2.pass || 'Pass') : (c2.kind || 'abcd') === 'abcd' ? 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '') : ((c2.kind === 'grid' ? 'Door ' : '') + ((c2.opts || [])[i] || ''));
     try { navigator.vibrate && navigator.vibrate(30); } catch (_) { } render();
   }, { once: true }));
   document.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => C.send('in', 'bet', { pid: PID, v: +b.dataset.bet }));
@@ -212,7 +216,11 @@ function render() {
   const bl = $('#betlock'); if (bl) bl.onclick = () => C.send('in', 'betlock', { pid: PID });
   const bz = $('#bz');
   if (bz) bz.addEventListener('pointerdown', e => { e.preventDefault(); press(); }, { once: true });
-  if (flashHtml) setTimeout(() => { const f = document.querySelector('.flash'); if (f) f.remove(); }, 1800);
+  if (flashHtml) { // lives outside #main so the next screen update doesn't wipe it
+    document.querySelectorAll('body > .flash').forEach(f => f.remove());
+    const w = document.createElement('div'); w.innerHTML = flashHtml; const f = w.firstElementChild; document.body.appendChild(f);
+    try { navigator.vibrate && navigator.vibrate(f.classList.contains('good') ? 60 : [80, 60, 80]); } catch (_) { }
+    setTimeout(() => f.remove(), f.classList.contains('fast') ? 750 : 1800); }
 }
 function press() {
   if (!ST || ST.phase !== 'armed') return;

@@ -21,8 +21,10 @@ main{padding:.8em}
 .player.beaten .pbody{background:radial-gradient(circle,#8a1c2444,transparent 70%)}
 .pscores{display:flex;justify-content:center;gap:.6em;flex-wrap:wrap;padding:.5em;font-weight:900}
 .pscores span{border-bottom:.2em solid var(--c);padding:0 .3em;opacity:.75}.pscores .mine{opacity:1}
-.flash{position:fixed;inset:0;display:grid;place-items:center;font-size:4.5em;font-weight:900;pointer-events:none;animation:splash 1.7s forwards}
-.flash.good{color:#7fffb2}.flash.bad{color:#ff7b84}.flash.meh{color:#ccc}
+.flash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;pointer-events:none;z-index:50;animation:pflash 1.8s forwards;color:#fff;text-shadow:0 .05em 0 rgba(0,0,0,.3)}
+.flash.good{background:rgba(22,163,74,.93)}.flash.bad{background:rgba(220,38,38,.93)}
+.fbig{font-size:7em;line-height:1}.fword{font-size:3em}.fpts{font-size:1.6em;opacity:.95}
+@keyframes pflash{0%{opacity:0;transform:scale(1.1)}10%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 .codein{width:100%;font-size:2.2em;text-align:center;letter-spacing:.25em;font-family:monospace;text-transform:uppercase}
 .rbtn.pick.shared{border-style:dashed}.rbtn.pick.shared small{font-weight:400;opacity:.8}
 .rmteam{grid-template-columns:1fr auto}
@@ -49,3 +51,9 @@ main{padding:.8em}
 .rmtools .rbtn.undo:only-child{grid-column:1/-1}
 .pq.small{font-size:1.1em;opacity:.9;margin-bottom:1em}
 .pcode{font-family:'Courier New',monospace;font-size:2.2em;font-weight:900;line-height:1.2;margin-top:.5em;border:2px dashed var(--gold);border-radius:.4em;padding:.5em}
+
+.choices.grid{grid-template-columns:repeat(4,1fr);max-width:22em}
+.choice.grid{justify-content:center;padding:.7em 0;font-size:1.5em}
+.choice.go{justify-content:center;font-size:1.5em;padding:1.1em}
+.choice.passbtn{margin-top:.8em;justify-content:center;background:rgba(255,255,255,.12);font-size:1em;width:100%;max-width:24em;box-shadow:none}
+.flash.fast{animation-duration:.75s}.flash.fast .fbig{font-size:5em}
