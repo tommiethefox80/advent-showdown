@@ -36,8 +36,12 @@ public partial class Negotiate
         try { return await Handle(req); }
         catch (Exception ex)
         {
-            // Report what went wrong (type and message only; no settings values are in these messages)
-            return await Error(req, HttpStatusCode.InternalServerError, "Negotiate failed: " + ex.GetType().Name + ": " + ex.Message);
+            // Report what went wrong (type and message only; no settings values are in these messages).
+            // ?debug=1 returns it with status 200 so diagnostic tools can read it.
+            var debug = HttpUtility.ParseQueryString(req.Url.Query)["debug"] == "1";
+            var where = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("AdventShowdown"))?.Trim() ?? "";
+            return await Error(req, debug ? HttpStatusCode.OK : HttpStatusCode.InternalServerError,
+                "Join failed: " + ex.GetType().Name + ": " + ex.Message + (debug ? " @ " + where : ""));
         }
     }
 
