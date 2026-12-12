@@ -25,3 +25,10 @@ main{padding:.8em}
 .flash.good{color:#7fffb2}.flash.bad{color:#ff7b84}.flash.meh{color:#ccc}
 .codein{width:100%;font-size:2.2em;text-align:center;letter-spacing:.25em;font-family:monospace;text-transform:uppercase}
 .rbtn.pick.shared{border-style:dashed}.rbtn.pick.shared small{font-weight:400;opacity:.8}
+.rmteam{grid-template-columns:1fr auto}
+.rmadj{grid-column:1/-1;display:flex;gap:.3em;justify-content:flex-end}
+.rmadj button{min-width:2.6em;padding:.25em .3em}
+.rbtn.undo{width:100%;text-align:center;background:rgba(142,202,230,.18);border-color:#8ecae6;margin-bottom:.6em}
+.choices{display:grid;gap:.5em;width:100%;max-width:24em;margin-top:.8em}
+.choice{display:flex;gap:.7em;align-items:center;text-align:left;background:var(--tc);border-radius:.7em;padding:.85em 1em;font-size:1.25em;font-weight:800;box-shadow:0 .2em 0 rgba(0,0,0,.35)}
+.choice b{background:var(--gold);color:var(--ink);border-radius:.3em;width:1.6em;height:1.6em;display:grid;place-items:center;flex:none}

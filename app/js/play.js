@@ -10,6 +10,7 @@ let CODE = '', KEY = '';
 if (MODE === 'host') { [CODE, KEY] = String(H.get('h') || '').split('.'); }
 else CODE = String(H.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+let pickedQ = 0, pickedTxt = '';
 let C = null, ST = null, LAST = 0, OFFSET = 0, BEST = 1e9, PID = null, pressedQ = 0, earlyUntil = 0, lastFlash = -1, liveTimer = null, buzzedVib = 0;
 const T0 = {};
 // A phone belongs to one team: it joins through that team's QR code (#c=CODE&t=TEAMID)
@@ -119,7 +120,14 @@ function render() {
   clearTimeout(liveTimer);
   let body = '', cls = 'idle';
   const frozen = (ST.frozen || []).includes(m.t), tooOld = ST.maxAge && m.a > ST.maxAge, locked = (ST.locked || []).includes(PID);
-  if (ph === 'armed') {
+  const ch = ST.choice;
+  if (ch && ch.team === m.t) {
+    if (pickedQ === ch.qid) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
+    else { cls = 'choose'; body = `<div class="bstate">Tap your answer</div><div class="choices">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>`; }
+  } else if (ch && ph !== 'armed' && ph !== 'answering') {
+    const ct = (ST.teams || [])[ch.team] || {};
+    body = `<div class="bigicon">🤔</div><div class="bstate">${esc(ct.e || '')} ${esc(ct.n || '')} is answering</div>`;
+  } else if (ph === 'armed') {
     const liveAt = ST.armAt - HEAD(m.a), wait = liveAt - tvNow();
     if (frozen) { cls = 'frozen'; body = `<div class="bigicon">❄️</div><div class="bstate">Frozen out</div><div class="bsub">Your team already had a go</div>`; }
     else if (tooOld) { cls = 'idle'; body = `<div class="bigicon">🧝</div><div class="bstate">Little Elves only</div><div class="bsub">This one is for players aged ${ST.maxAge} and under</div>`; }
@@ -145,6 +153,11 @@ function render() {
    <div class="pscores">${(ST.teams || []).map((t, i) => `<span style="--c:${okColor(t.c)}" class="${i === m.t ? 'mine' : ''}">${esc(t.e)} ${esc(t.s)}</span>`).join('')}</div>
    ${flashHtml}</div>`);
   $('#notme').onclick = () => { PID = null; try { localStorage.removeItem('acs-pid-' + CODE); } catch (e) { } render(); };
+  document.querySelectorAll('.choice').forEach(b => b.addEventListener('pointerdown', e => {
+    e.preventDefault(); const i = +b.dataset.i, c2 = ST.choice; if (!c2) return;
+    C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '');
+    try { navigator.vibrate && navigator.vibrate(30); } catch (_) { } render();
+  }, { once: true }));
   const bz = $('#bz');
   if (bz) bz.addEventListener('pointerdown', e => { e.preventDefault(); press(); }, { once: true });
   if (flashHtml) setTimeout(() => { const f = document.querySelector('.flash'); if (f) f.remove(); }, 1800);
@@ -173,7 +186,8 @@ function renderHost() {
   const bh = b => { const k = String(b.k || '').split(' ').filter(x => /^[a-z]+$/.test(x)).map(x => 'k-' + x).join(' '); const c = /^#[0-9a-fA-F]{6}$/.test(b.c || '') ? b.c : ''; return `<button class="rbtn ${k}" ${c ? `style="--bc:${c}"` : ''} data-id="${esc(b.id)}">${esc(b.l)}${String(b.k).includes('right') ? ' <span class="rk">✓</span>' : ''}</button>`; };
   screen(`<div class="rm">
   <div class="rmbar"><span>🎩 Host · <b>${esc(CODE)}</b> ${!C.connected || stale ? '<span class="bad">reconnecting…</span>' : '<span class="ok">● live</span>'}</span><span><button class="ghost sm" data-id="g:mute">${st.muted ? '🔇' : '🔊'}</button> <button class="ghost sm" data-id="g:hub">☰ Rounds</button></span></div>
-  <div class="rmteams">${teams.map((t, i) => `<div class="rmteam ${i === st.turn ? 'on' : ''}" style="--c:${okColor(t.c)}"><span>${esc(t.e)} ${esc(t.n)}</span><b>${esc(t.s)}</b><span class="rmadj"><button data-id="g:adj:${i}:-5">−5</button><button data-id="g:adj:${i}:5">+5</button></span></div>`).join('')}</div>
+  <div class="rmteams">${teams.map((t, i) => `<div class="rmteam ${i === st.turn ? 'on' : ''}" style="--c:${okColor(t.c)}"><span>${esc(t.e)} ${esc(t.n)}</span><b>${esc(t.s)}</b><span class="rmadj">${[-10, -5, 5, 10, 20].map(v => `<button data-id="g:adj:${i}:${v}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}</span></div>`).join('')}</div>
+  ${st.undo ? `<button class="rbtn undo" data-id="g:undo">↩ Undo last score: ${esc(st.undo)}</button>` : ''}
   <div class="rmtitle">${esc(st.title)}</div>${st.sub ? `<div class="rmsub">${esc(st.sub)}</div>` : ''}
   ${st.secret ? `<div class="rmsecret">🤫 ${esc(st.secret)}</div>` : ''}
   ${doorBtns.length ? `<div class="rmdoors">${doorBtns.map(bh).join('')}</div>` : ''}

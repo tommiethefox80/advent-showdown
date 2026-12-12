@@ -233,3 +233,10 @@ main{padding-bottom:3.5em}
 .arow b{color:var(--gold);font-size:1.15em}.arow b.hid{color:#fff;opacity:.35;letter-spacing:.2em}
 .am{font-style:normal;font-weight:900;text-align:center}.am.ok{color:#7fffb2}.am.no{color:#ff7b84}
 .ap{color:#7fffb2;font-weight:900;text-align:right}
+#pops{position:fixed;left:0;right:0;top:58%;display:flex;flex-direction:column;align-items:center;gap:.4em;pointer-events:none;z-index:11}
+.pop{display:flex;align-items:center;gap:.5em;background:var(--c);border-radius:3em;padding:.25em 1.2em .25em .5em;box-shadow:0 .3em 1.5em rgba(0,0,0,.5);animation:popfly 2.5s forwards}
+.pop .pe{font-size:2.2em}.pop .pn{font-weight:900;font-size:1.4em}
+.pop b{font-size:3.2em;font-weight:900;color:#fff;text-shadow:0 .05em 0 rgba(0,0,0,.4)}
+.pop.down b{font-size:2em}
+.pop small{font-size:1em;opacity:.9;font-weight:700}
+@keyframes popfly{0%{transform:scale(.3) translateY(2em);opacity:0}12%{transform:scale(1.15);opacity:1}22%{transform:scale(1)}78%{transform:translateY(0);opacity:1}100%{transform:translateY(-12em) scale(.6);opacity:0}}
