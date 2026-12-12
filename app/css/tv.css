@@ -240,3 +240,9 @@ main{padding-bottom:3.5em}
 .pop.down b{font-size:2em}
 .pop small{font-size:1em;opacity:.9;font-weight:700}
 @keyframes popfly{0%{transform:scale(.3) translateY(2em);opacity:0}12%{transform:scale(1.15);opacity:1}22%{transform:scale(1)}78%{transform:translateY(0);opacity:1}100%{transform:translateY(-12em) scale(.6);opacity:0}}
+.catbox{text-align:center;margin:.4em auto 1em;font-size:1.2em}
+.catbox b{display:block;font-family:'Mountains of Christmas',cursive;font-size:2.6em;color:var(--gold);animation:pop .5s}
+.wrow{grid-template-columns:1fr auto}.wstat{font-weight:900;font-size:1.3em}
+.anslist{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap;margin:.6em 0}
+.anslist .jchip{font-size:1.1em}
+.tans{font-size:1.1em;color:var(--gold);font-weight:700}

@@ -67,7 +67,7 @@ function onAct(d){if(!d||typeof d.id!=='string')return;ac();
  if(d.rv!==RC.rv)return;const f=RCFN[d.id];if(f)f()}
 
 // Public state: what every phone sees (round, buzzer phase, scores, roster)
-let PUB={choice:null,phase:'lobby',round:'',qid:0,armAt:0,maxAge:0,frozen:[],locked:[],who:null,msg:'',flash:null},PUBLAST='',FLASHK=0;
+let PUB={answer:null,wager:null,choice:null,phase:'lobby',round:'',qid:0,armAt:0,maxAge:0,frozen:[],locked:[],who:null,msg:'',flash:null},PUBLAST='',FLASHK=0;
 function pubData(){return{...PUB,now:Date.now(),teams:S.teams.map((t,i)=>({id:t.id,n:cut(t.name,24),e:t.emoji,s:t.score,c:col(i)})),
  roster:S.teams.flatMap((t,ti)=>t.players.filter(p=>p.name).map(p=>({id:p.id,n:cut(p.name,20),t:ti,a:p.age})))}}
 function pushPub(force){if(!RTC)return;const d=pubData();const k=JSON.stringify({...d,now:0});if(!force&&k===PUBLAST)return;PUBLAST=k;RTC.send('pub','state',d)}
@@ -136,6 +136,9 @@ async function connectTV(){let saved={};try{saved=JSON.parse(localStorage.getIte
  RTC.on('buzz',(d,m)=>{if(m.kind==='in')onBuzz(d)});
  RTC.on('sync',(d,m)=>{if(m.kind==='in')onSync(d)});
  RTC.on('pick',(d,m)=>{if(m.kind==='in')onPick(d)});
+ RTC.on('bet',(d,m)=>{if(m.kind==='in')onBet(d,false)});
+ RTC.on('answer',(d,m)=>{if(m.kind==='in')onAnswer(d)});
+ RTC.on('betlock',(d,m)=>{if(m.kind==='in')onBet(d,true)});
  RTC.onStatus(()=>showCode());RTC.onOpen(()=>{pushPub(true);pushRemote()});
  setInterval(()=>{pushPub(true);pushRemote()},30000);showCode();refreshLobby();pushPub(true);pushRemote()}
 function playURL(hash){const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'play.html'+(RT.dev?'?dev=1':'');return base+'#'+hash}
@@ -589,21 +592,30 @@ function familyNext(){if(FA.k>=FA.list.length){S.played.family=true;save();retur
 
 // ---------- final: Santa's Wager ----------
 let FI=null;
-function startFinal(){newScreen();pub({round:"Santa's Wager",phase:'wait',who:null,msg:'The final! Write your answer on paper.'});FI={q:FINALS[Math.floor(Math.random()*FINALS.length)],w:S.teams.map(()=>0),res:S.teams.map(()=>null)};
- $('#main').innerHTML=`${head("Santa's Wager")}<div class="sub">The final question! Each team bets some (or all) of its points, and teams on fewer than 50 can bet up to 50. Get it right to win your bet, get it wrong and you lose it.</div>
- <div class="wagers">${S.teams.map((t,i)=>{const mx=maxBet(i);return `<div class="wrow" style="--c:${col(i)}"><div><b>${t.emoji} ${esc(t.name)}</b><br><small>has ${t.score} points · can bet up to ${mx}</small></div><input type="range" id="wr${i}" min="0" max="${mx}" step="5" value="0" oninput="setWager(${i},+this.value)"><div class="wv" id="wv${i}">0</div></div>`}).join('')}</div>
- <div class="center"><button class="big" onclick="finalQ()">🔒 Lock in the bets</button></div>`;wagerRemote()}
+function startFinal(){newScreen();pub({round:"Santa's Wager",phase:'wait',who:null,msg:'The final! Write your answer on paper.'});FI={q:FINALS[Math.floor(Math.random()*FINALS.length)],w:S.teams.map(()=>0),lk:S.teams.map(()=>false),res:S.teams.map(()=>null),stage:'bet'};
+ $('#main').innerHTML=`${head("Santa's Wager")}<div class="catbox">The category is<b>${esc(FI.q.cat||'Christmas')}</b></div>
+ <div class="sub">How sure are you? Each team secretly bets some (or all) of its points <b>on its phone</b>. Teams on fewer than 50 can bet up to 50. Right answer wins the bet, wrong answer loses it.</div>
+ <div class="wagers">${S.teams.map((t,i)=>{const mx=maxBet(i);return `<div class="wrow" style="--c:${col(i)}"><div><b>${t.emoji} ${esc(t.name)}</b><br><small>has ${t.score} points · can bet up to ${mx}</small></div><div class="wstat" id="ws${i}">🤔 Deciding…</div></div>`}).join('')}</div>
+ <div class="center"><button class="big" onclick="finalQ()">🔒 Lock in the bets</button></div>`;wagerStatus();wagerRemote()}
 // Teams on fewer than 50 points (or below zero) may still bet up to 50
 const maxBet=i=>Math.max(50,S.teams[i].score);
-function setWager(i,v){const mx=maxBet(i);v=Math.max(0,Math.min(mx,v));FI.w[i]=v;const r=$('#wr'+i);if(r)r.value=v;const l=$('#wv'+i);if(l)l.textContent=v}
-function wagerRemote(){remote({title:"Santa's Wager: place the bets",sub:'Ask each team how much they bet',buttons:[...S.teams.flatMap((t,i)=>[{id:'wm'+i+'_'+FI.w[i],label:t.emoji+' −10',kind:'half',color:col(i),fn:()=>{setWager(i,FI.w[i]-10);wagerRemote()}},{id:'wp'+i+'_'+FI.w[i],label:t.emoji+' +10 (bet '+FI.w[i]+')',kind:'half',color:col(i),fn:()=>{setWager(i,FI.w[i]+10);wagerRemote()}},{id:'wa'+i+'_'+FI.w[i],label:t.emoji+' ALL IN ('+maxBet(i)+')',kind:'',color:col(i),fn:()=>{setWager(i,maxBet(i));wagerRemote()}}]),{id:'lock',label:'🔒 Lock in the bets',kind:'go',fn:finalQ}]})}
-function finalQ(){newScreen();
- $('#main').innerHTML=`${head("Santa's Wager")}<div class="qcard"><div class="qtext">${esc(FI.q.q)}</div><div class="sub">Each team: write your answer down in secret!</div><div class="panel" id="fp"><button class="big" id="rev">Reveal answer</button></div></div>`;
- const rev=()=>{SFX.door();$('#fp').innerHTML=`<div class="answer">${esc(FI.q.a)}</div><div class="judge">${S.teams.map((t,i)=>`<div class="jrow" style="--c:${col(i)}"><b>${t.emoji} ${esc(t.name)} · bet ${FI.w[i]}</b><span><button class="ghost" id="jy${i}" onclick="judge(${i},true)">✔ Right</button> <button class="ghost" id="jn${i}" onclick="judge(${i},false)">✘ Wrong</button></span></div>`).join('')}</div><button class="big green" id="apply" disabled onclick="applyFinal()">🏆 Crown the winner</button>`;judgeRemote()};
- $('#rev').onclick=rev;keyH=enterKey(rev);
- remote({title:FI.q.q,sub:'Teams write their answers down',secret:'Answer: '+FI.q.a,buttons:[{id:'rev',label:'Reveal answer on TV',kind:'go',fn:rev}]})}
+function setWager(i,v){const mx=maxBet(i);v=Math.max(0,Math.min(mx,Math.round(v)));FI.w[i]=v;wagerStatus()}
+// The TV keeps bets secret: it only says whether each team has bet and locked in
+function wagerStatus(){S.teams.forEach((_,i)=>{const el=$('#ws'+i);if(el)el.textContent=FI.lk[i]?'🔒 Locked in':FI.w[i]?'✍️ Betting…':'🤔 Deciding…'});
+ pub({wager:FI&&FI.stage==='bet'?{cat:FI.q.cat||'Christmas',max:S.teams.map((_,i)=>maxBet(i)),bets:FI.w.slice(),lk:FI.lk.slice()}:null})}
+function onBet(d,lock){if(!FI||FI.stage!=='bet'||!d)return;const r=playerById(d.pid);if(!r||FI.lk[r.ti])return;
+ if(lock){FI.lk[r.ti]=true;SFX.door()}else setWager(r.ti,Number(d.v)||0);wagerStatus();wagerRemote()}
+function wagerRemote(){remote({title:"Santa's Wager: "+(FI.q.cat||'Christmas'),sub:'Teams bet on their phones ('+FI.lk.filter(Boolean).length+' of '+S.teams.length+' locked in). You can also set bets here.',buttons:[...S.teams.flatMap((t,i)=>[{id:'wm'+i+'_'+FI.w[i],label:t.emoji+' −10',kind:'half',color:col(i),fn:()=>{setWager(i,FI.w[i]-10);wagerRemote()}},{id:'wp'+i+'_'+FI.w[i],label:t.emoji+' +10 (bet '+FI.w[i]+')',kind:'half',color:col(i),fn:()=>{setWager(i,FI.w[i]+10);wagerRemote()}},{id:'wa'+i+'_'+FI.w[i],label:t.emoji+' ALL IN ('+maxBet(i)+')',kind:'',color:col(i),fn:()=>{setWager(i,maxBet(i));wagerRemote()}}]),{id:'lock',label:'🔒 Lock in the bets',kind:'go',fn:finalQ}]})}
+function finalQ(){FI.stage='q';FI.ans=S.teams.map(()=>null);newScreen();pub({wager:null,answer:{done:FI.ans.map(Boolean)}});
+ $('#main').innerHTML=`${head("Santa's Wager")}<div class="qcard"><div class="stakes">Category: <b>${esc(FI.q.cat||'Christmas')}</b></div><div class="qtext">${esc(FI.q.q)}</div><div class="sub">Each team: type your answer on your phone (or write it on paper).</div><div class="anslist" id="anslist"></div><div class="panel" id="fp"><button class="big" id="rev">Reveal answer</button></div></div>`;
+ const rev=()=>{FI.stage='rev';pub({answer:null});$('#anslist').innerHTML='';SFX.door();$('#fp').innerHTML=`<div class="answer">${esc(FI.q.a)}</div><div class="judge">${S.teams.map((t,i)=>`<div class="jrow" style="--c:${col(i)}"><span><b>${t.emoji} ${esc(t.name)} · bet ${FI.w[i]}</b><br><span class="tans">${FI.ans[i]?'“'+esc(FI.ans[i])+'”':'(answer on paper)'}</span></span><span><button class="ghost" id="jy${i}" onclick="judge(${i},true)">✔ Right</button> <button class="ghost" id="jn${i}" onclick="judge(${i},false)">✘ Wrong</button></span></div>`).join('')}</div><button class="big green" id="apply" disabled onclick="applyFinal()">🏆 Crown the winner</button>`;judgeRemote()};
+ $('#rev').onclick=rev;keyH=enterKey(rev);ansStatus();
+ remote({title:FI.q.q,sub:'Teams type their answers on their phones (or on paper)',secret:'Answer: '+FI.q.a,buttons:[{id:'rev',label:'Reveal answer on TV',kind:'go',fn:rev}]})}
+function ansStatus(){const el=$('#anslist');if(el&&FI.stage==='q')el.innerHTML=S.teams.map((t,i)=>`<span class="jchip ${FI.ans[i]?'on':''}" style="--c:${col(i)}">${FI.ans[i]?'✅':'✍️'} ${esc(t.name)}</span>`).join('')}
+function onAnswer(d){if(!FI||FI.stage!=='q'||!d||typeof d.text!=='string')return;const r=playerById(d.pid);if(!r||FI.ans[r.ti])return;
+ const t=d.text.trim().slice(0,80);if(!t)return;FI.ans[r.ti]=t;SFX.door();ansStatus();pub({answer:{done:FI.ans.map(Boolean)}})}
 function judge(i,ok){FI.res[i]=ok;$('#jy'+i).className='ghost'+(ok?' on':'');$('#jn'+i).className='ghost'+(ok?'':' off');$('#apply').disabled=FI.res.some(r=>r===null);judgeRemote()}
-function judgeRemote(){const all=!FI.res.some(r=>r===null);remote({title:'Who got it right?',sub:'Answer: '+FI.q.a,buttons:[...S.teams.flatMap((t,i)=>[{id:'jy'+i+'_'+FI.res[i],label:(FI.res[i]===true?'✅ ':'')+t.emoji+' Right',kind:'half',color:col(i),fn:()=>judge(i,true)},{id:'jn'+i+'_'+FI.res[i],label:(FI.res[i]===false?'❌ ':'')+t.emoji+' Wrong',kind:'half',color:col(i),fn:()=>judge(i,false)}]),...(all?[{id:'apply',label:'🏆 Crown the winner',kind:'go',fn:applyFinal}]:[])]})}
+function judgeRemote(){const all=!FI.res.some(r=>r===null);remote({title:'Who got it right?',sub:'Answer: '+FI.q.a+' · '+S.teams.map((t,i)=>t.emoji+' '+(FI.ans&&FI.ans[i]?'“'+FI.ans[i]+'”':'(paper)')).join('  '),buttons:[...S.teams.flatMap((t,i)=>[{id:'jy'+i+'_'+FI.res[i],label:(FI.res[i]===true?'✅ ':'')+t.emoji+' Right',kind:'half',color:col(i),fn:()=>judge(i,true)},{id:'jn'+i+'_'+FI.res[i],label:(FI.res[i]===false?'❌ ':'')+t.emoji+' Wrong',kind:'half',color:col(i),fn:()=>judge(i,false)}]),...(all?[{id:'apply',label:'🏆 Crown the winner',kind:'go',fn:applyFinal}]:[])]})}
 function applyFinal(){if(FI.res.some(r=>r===null))return;S.teams.forEach((t,i)=>t.score+=FI.res[i]?FI.w[i]:-FI.w[i]);S.played.final=true;save();renderTrack();winner()}
 function winner(){newScreen();const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);const top=r.filter(x=>x.t.score===r[0].t.score);
  SFX.fanfare();setTimeout(SFX.jingle,900);const title=top.length>1?"It's a draw!":r[0].t.name+' win!';

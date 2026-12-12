@@ -10,7 +10,7 @@ let CODE = '', KEY = '';
 if (MODE === 'host') { [CODE, KEY] = String(H.get('h') || '').split('.'); }
 else CODE = String(H.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-let pickedQ = 0, pickedTxt = '';
+let pickedQ = 0, pickedTxt = '', draftAns = '', sentAns = '';
 let C = null, ST = null, LAST = 0, OFFSET = 0, BEST = 1e9, PID = null, pressedQ = 0, earlyUntil = 0, lastFlash = -1, liveTimer = null, buzzedVib = 0;
 const T0 = {};
 // A phone belongs to one team: it joins through that team's QR code (#c=CODE&t=TEAMID)
@@ -116,12 +116,27 @@ function render() {
   if (MODE !== 'player') return;
   if (!ST) return screen(`<div class="rm"><div class="rmwait">Waiting for the TV…<br><small>Game code ${esc(CODE)}</small></div></div>`);
   const m = me(); if (!m) return pickName();
+  // Don't redraw while someone is typing their answer (it would drop the phone keyboard)
+  if (document.activeElement && document.activeElement.id === 'ansin' && ST.answer && ST.answer.done && !ST.answer.done[m.t]) return;
   const team = (ST.teams || [])[m.t] || {}, ph = ST.phase;
   clearTimeout(liveTimer);
   let body = '', cls = 'idle';
   const frozen = (ST.frozen || []).includes(m.t), tooOld = ST.maxAge && m.a > ST.maxAge, locked = (ST.locked || []).includes(PID);
-  const ch = ST.choice;
-  if (ch && ch.team === m.t) {
+  const wg = ST.wager, ch = ST.choice;
+  const an = ST.answer;
+  if (an && Array.isArray(an.done)) {
+    cls = 'idle';
+    body = an.done[m.t] ? `<div class="bigicon">✅</div><div class="bstate">Answer sent</div><div class="bsub">${esc(sentAns || '')}</div>`
+      : `<div class="bstate">Type your team's answer</div><input id="ansin" class="ansin" maxlength="80" autocomplete="off" placeholder="Your answer" value="${esc(draftAns)}"><button class="big green" id="anssend" style="margin-top:.6em;width:100%">Send answer</button><div class="bsub">One answer per team. You can't change it once sent.</div>`;
+  } else if (wg && (wg.bets || [])[m.t] !== undefined) {
+    const bet = wg.bets[m.t], mx = (wg.max || [])[m.t] || 0, locked = (wg.lk || [])[m.t];
+    cls = 'idle';
+    body = `<div class="bsub">The final · the category is</div><div class="bstate cat">${esc(wg.cat)}</div>
+     <div class="betnum">${bet}</div><div class="bsub">your team's bet (up to ${mx})</div>
+     ${locked ? '<div class="bstate">🔒 Locked in</div><div class="bsub">Wait for the question on the TV</div>' :
+     `<div class="betbtns">${[-10, -5, 5, 10].map(v => `<button class="ghost" data-bet="${bet + v}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}<button class="ghost" data-bet="0">0</button><button class="ghost" data-bet="${mx}">All in</button></div>
+      <button class="big green" id="betlock" style="margin-top:.8em">🔒 Lock in ${bet}</button>`}`;
+  } else if (ch && ch.team === m.t) {
     if (pickedQ === ch.qid) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
     else { cls = 'choose'; body = `<div class="bstate">Tap your answer</div><div class="choices">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>`; }
   } else if (ch && ph !== 'armed' && ph !== 'answering') {
@@ -158,6 +173,10 @@ function render() {
     C.send('in', 'pick', { pid: PID, qid: c2.qid, i }); pickedQ = c2.qid; pickedTxt = 'ABCD'[i] + '  ' + ((c2.opts || [])[i] || '');
     try { navigator.vibrate && navigator.vibrate(30); } catch (_) { } render();
   }, { once: true }));
+  document.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => C.send('in', 'bet', { pid: PID, v: +b.dataset.bet }));
+  const ai = $('#ansin'); if (ai) { ai.oninput = () => draftAns = ai.value; if (!draftAns) ai.focus(); }
+  const as = $('#anssend'); if (as) as.onclick = () => { const t = ($('#ansin').value || '').trim(); if (!t) return; sentAns = t; C.send('in', 'answer', { pid: PID, text: t }); as.disabled = true; as.textContent = 'Sending…'; };
+  const bl = $('#betlock'); if (bl) bl.onclick = () => C.send('in', 'betlock', { pid: PID });
   const bz = $('#bz');
   if (bz) bz.addEventListener('pointerdown', e => { e.preventDefault(); press(); }, { once: true });
   if (flashHtml) setTimeout(() => { const f = document.querySelector('.flash'); if (f) f.remove(); }, 1800);

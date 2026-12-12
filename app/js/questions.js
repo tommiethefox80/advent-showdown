@@ -135,12 +135,12 @@ window.CODES=[
 ];
 
 window.FINALS=[
-{q:"In which country was 'Silent Night' first performed, in 1818?",a:"Austria"},
-{q:"What is the best-selling single of all time, according to Guinness World Records?",a:"'White Christmas' by Bing Crosby"},
-{q:"In 'The Twelve Days of Christmas', how many gifts are given in total?",a:"364"},
-{q:"In which year was the Queen's Christmas message first shown on television?",a:"1957"},
-{q:"What was the UK Christmas number one in 1984?",a:"'Do They Know It's Christmas?' by Band Aid"},
-{q:"Name the three spirits who visit Scrooge after Marley's ghost.",a:"Christmas Past, Christmas Present and Christmas Yet to Come"}
+{cat:"Christmas carols",q:"In which country was 'Silent Night' first performed, in 1818?",a:"Austria"},
+{cat:"Christmas music",q:"What is the best-selling single of all time, according to Guinness World Records?",a:"'White Christmas' by Bing Crosby"},
+{cat:"Christmas songs",q:"In 'The Twelve Days of Christmas', how many gifts are given in total?",a:"364"},
+{cat:"Royal Christmas",q:"In which year was the Queen's Christmas message first shown on television?",a:"1957"},
+{cat:"Christmas number ones",q:"What was the UK Christmas number one in 1984?",a:"'Do They Know It's Christmas?' by Band Aid"},
+{cat:"A Christmas Carol",q:"Name the three spirits who visit Scrooge after Marley's ghost.",a:"Christmas Past, Christmas Present and Christmas Yet to Come"}
 ];
 
 // ---------- Extra questions (pack 2) ----------
@@ -301,12 +301,12 @@ FROSTY.push(
 {c:"👻👻👻💰👴",a:"A Christmas Carol"},{c:"🥜🔨🩰",a:"The Nutcracker"}
 );
 FINALS.push(
-{q:"In which country do millions of families eat KFC for Christmas dinner?",a:"Japan"},
-{q:"Name all nine of Santa's reindeer, including Rudolph.",a:"Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Donner, Blitzen and Rudolph"},
-{q:"Which character in 'A Christmas Carol' says 'God bless us, every one!'?",a:"Tiny Tim"},
-{q:"In 'It's a Wonderful Life', what is the name of George Bailey's town?",a:"Bedford Falls"},
-{q:"Which song was the first ever played in space, in 1965?",a:"Jingle Bells"},
-{q:"Which London sweet-maker invented the Christmas cracker in the 1840s?",a:"Tom Smith"}
+{cat:"Christmas around the world",q:"In which country do millions of families eat KFC for Christmas dinner?",a:"Japan"},
+{cat:"Santa's reindeer",q:"Name all nine of Santa's reindeer, including Rudolph.",a:"Dasher, Dancer, Prancer, Vixen, Comet, Cupid, Donner, Blitzen and Rudolph"},
+{cat:"A Christmas Carol",q:"Which character in 'A Christmas Carol' says 'God bless us, every one!'?",a:"Tiny Tim"},
+{cat:"Christmas films",q:"In 'It's a Wonderful Life', what is the name of George Bailey's town?",a:"Bedford Falls"},
+{cat:"Christmas music",q:"Which song was the first ever played in space, in 1965?",a:"Jingle Bells"},
+{cat:"Christmas history",q:"Which London sweet-maker invented the Christmas cracker in the 1840s?",a:"Tom Smith"}
 );
 
 // Closest Wins tie-break: each tied team writes down a number; closest wins
