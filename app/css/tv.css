@@ -254,3 +254,9 @@ main{padding-bottom:3.5em}
 .bigqr{display:flex;gap:1.5em;align-items:center;justify-content:center;margin:1em auto;background:linear-gradient(90deg,var(--c),transparent);border-radius:1em;padding:1em;max-width:40em;animation:pop .4s}
 .bigqr .qr{width:15em;height:15em}
 .bqt{font-size:2em;font-weight:900}
+.howto{max-width:46em;margin:0 auto;text-align:center}
+.htitle{font-family:'Mountains of Christmas',cursive;font-size:3em;color:var(--gold);margin:.1em 0 .4em}
+.hlist{text-align:left;font-size:1.45em;line-height:1.4;display:grid;gap:.5em;margin:0 auto 1em;max-width:36em;padding-left:1.2em}
+.hlist li::marker{color:var(--gold)}
+.dots{display:flex;gap:.5em;justify-content:center;margin:.5em 0 1em}.dots i{width:.7em;height:.7em;border-radius:50%;background:var(--line)}.dots i.on{background:var(--gold)}
+.plbar{text-align:center;font-size:.85em;opacity:.9;margin:.4em 0 1em}.plbar label{cursor:pointer;display:inline-block}

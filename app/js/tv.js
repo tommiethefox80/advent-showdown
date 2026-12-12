@@ -62,6 +62,7 @@ function pushRemote(){if(!RTC)return;RTC.send('h','state',{...RC,teams:S.teams.m
 function onAct(d){if(!d||typeof d.id!=='string')return;ac();
  if(d.id==='g:hub')return toHub();
  if(d.id==='g:undo')return undoLast();
+ if(d.id==='g:end')return askEndGame();
  if(d.id==='g:mute'){toggleMute();return pushRemote()}
  const m=/^g:adj:(\d):(-?\d+)$/.exec(d.id);if(m){const i=+m[1];if(S.teams[i])award(i,+m[2]);return}
  if(d.rv!==RC.rv)return;const f=RCFN[d.id];if(f)f()}
@@ -91,7 +92,7 @@ function undoLast(){const g=LEDGER.pop();OPENG=null;if(!g)return pushRemote();
 // ---------- multiple choice on the phones ----------
 // While options are on screen, the answering team's phones show A–D buttons
 let CHOICE=null,CQ=0;
-function setChoice(team,opts,fn,dis){CQ++;CHOICE={qid:CQ,team,fn};pub({choice:{qid:CQ,team,opts:opts.map(o=>cut(o,60)),dis:dis||[]}})}
+function setChoice(team,opts,fn,dis,q){CQ++;CHOICE={qid:CQ,team,fn};pub({choice:{qid:CQ,team,q:cut(q||'',200),opts:opts.map(o=>cut(o,60)),dis:dis||[]}})}
 function clearChoice(){if(!CHOICE&&!PUB.choice)return;CHOICE=null;pub({choice:null})}
 function onPick(d){if(!d||!CHOICE||d.qid!==CHOICE.qid)return;const r=playerById(d.pid);if(!r||r.ti!==CHOICE.team)return;
  const i=Number(d.i);if(!(i>=0&&i<4))return;const f=CHOICE.fn;CHOICE=null;ac();f(i)}
@@ -210,11 +211,11 @@ function askMC(o){const tok=SCR,n=S.teams.length,main=$('#main'),ci=o.q.opts.ind
   else{btns[i].classList.add('wrong');btns[i].disabled=true;SFX.wrong();
    if(phase==='main'){const lv=adapt(o.pl,false);if(o.lose)award(o.ti,-o.lose);
     const lost=o.lose?`${teamTag(o.ti)} loses ${o.lose}. `:'';
-    if(o.steal&&n>1){phase='steal';who=(o.ti+1)%n;splash('STEAL!','#ff6b6b');$('#qmsg').innerHTML=`${lost}${teamTag(who)} can steal it for ${o.stealPts} points!${levelMsg(lv)}`;sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0))}
+    if(o.steal&&n>1){phase='steal';who=(o.ti+1)%n;splash('STEAL!','#ff6b6b');$('#qmsg').innerHTML=`${lost}${teamTag(who)} can steal it for ${o.stealPts} points!${levelMsg(lv)}`;sendOpts('STEAL! '+S.teams[who].name+' for '+o.stealPts);setChoice(who,o.q.opts,i=>choose(i),btns.map((b,k)=>b.disabled?k:-1).filter(k=>k>=0),o.q.q)}
     else{$('#qmsg').innerHTML=`${lost}The answer was <b>${esc(o.q.a)}</b>.${levelMsg(lv)}`;end({correct:false,lv})}}
    else{$('#qmsg').innerHTML=`No steal! The answer was <b>${esc(o.q.a)}</b>`;end({correct:false})}}};
  btns.forEach((b,i)=>b.onclick=()=>choose(i));
- setChoice(o.ti,o.q.opts,i=>choose(i));
+ setChoice(o.ti,o.q.opts,i=>choose(i),[],o.q.q);
  keyH=e=>{const k=e.key.toLowerCase();let i='1234'.indexOf(k);if(i<0)i='abcd'.indexOf(k);if(i>=0&&k.length===1)choose(i)};
  sendOpts(pname+S.teams[o.ti].name+' · +'+o.win+(o.lose?' / −'+o.lose:''))}
 
@@ -244,10 +245,44 @@ function toHub(){newScreen();renderTrack(true);Music.stop();if(BZ)BZ.open=false;
  $('#main').innerHTML=`<h1 class="title">The Advent Calendar Showdown</h1><div class="sub">Choose the next round</div>
  <div class="center">${spotlight(ti,p,'next up')}</div>
  <div class="rounds">${ROUNDS.map((r,k)=>`<button class="rcard" data-k="${k}">${S.played[r.id]?'<span class="done">✔ played</span>':''}${r.buzz?'<span class="bz">📱 buzzers</span>':''}<div class="re">${r.emo}</div><b>${k+1}. ${r.name}</b><span>${r.desc}</span></button>`).join('')}</div>
- <div class="foot"><button class="ghost" onclick="renderSetup()">📱 Join codes, teams &amp; players</button><button class="ghost" onclick="renderMusic()">🎵 Music</button><button class="ghost" onclick="askReset()">🔄 New game</button></div><div id="rs" class="center" style="margin-top:.6em"></div>`;
- document.querySelectorAll('.rcard').forEach(b=>b.onclick=()=>ROUNDS[+b.dataset.k].go());
+ <div class="foot"><button class="ghost" onclick="howTo(0)">📖 How to play</button><button class="ghost" onclick="renderSetup()">📱 Join codes, teams &amp; players</button><button class="ghost" onclick="renderMusic()">🎵 Music</button><button class="ghost" onclick="askReset()">🔄 New game</button></div><div id="rs" class="center" style="margin-top:.6em"></div>`;
+ document.querySelectorAll('.rcard').forEach(b=>b.onclick=()=>roundIntro(ROUNDS[+b.dataset.k]));
  document.querySelector('.spot').style.margin='.2em auto 0';
- remote({title:'Choose the next round',sub:'Next up: '+p.name+' ('+S.teams[ti].name+')',buttons:[...ROUNDS.map((r,k)=>({id:'r:'+r.id,label:(k+1)+'. '+r.emo+' '+r.name+(S.played[r.id]?' ✔':''),kind:'round',fn:r.go})),{id:'setup',label:'✏️ Teams & phones (on TV)',kind:'',fn:renderSetup},{id:'reset',label:'🔄 New game…',kind:'',fn:()=>{askReset();remote({title:'Start a new game?',sub:'All scores go back to zero.',buttons:[{id:'yes',label:'Yes, reset scores',kind:'bad',fn:resetGame},{id:'no',label:'Cancel',kind:'',fn:toHub}]})}}]})}
+ remote({title:'Choose the next round',sub:'Next up: '+p.name+' ('+S.teams[ti].name+')',buttons:[{id:'howto',label:'📖 Show how to play on the TV',kind:'',fn:()=>howTo(0)},...ROUNDS.map((r,k)=>({id:'r:'+r.id,label:(k+1)+'. '+r.emo+' '+r.name+(S.played[r.id]?' ✔':''),kind:'round',fn:()=>roundIntro(r)})),{id:'setup',label:'✏️ Teams & phones (on TV)',kind:'',fn:renderSetup},{id:'reset',label:'🔄 New game…',kind:'',fn:()=>{askReset();remote({title:'Start a new game?',sub:'All scores go back to zero.',buttons:[{id:'yes',label:'Yes, reset scores',kind:'bad',fn:resetGame},{id:'no',label:'Cancel',kind:'',fn:toHub}]})}}]})}
+// ---------- How to play (slides) and round rules ----------
+const HOWTO=[
+ {e:'🎄',t:'Welcome to the Showdown!',b:['Teams race their sleighs to Santa\'s house. Every point moves you closer.','The team with the most points after the final round wins.','The host runs the game and has the answers on their phone, so no peeking!']},
+ {e:'📱',t:'Your phone is your buzzer',b:['Scan <b>your own team\'s</b> QR code and tap your name.','Keep the page open, with your phone unlocked.','When there are A–D options on the TV, the answering team can tap their answer on the phone.']},
+ {e:'🔔',t:'How to buzz',b:['Buzzers switch on with a chime. Buzz too early and you\'re frozen for a second.','The fastest finger answers out loud. Your team gets one go per question.','Players aged 12 and under get a head start.']},
+ {e:'⭐',t:'Points and levels',b:['Questions are matched to your age.','Two right in a row and you move up a level: harder questions, more points.','Wrong answers can cost points, but never for players aged 8 and under.']},
+ {e:'🎅',t:'The final: Santa\'s Wager',b:['You see the category first, then secretly bet your points on your phone.','Type your team\'s answer on your phone. Right wins the bet, wrong loses it.','Teams on fewer than 50 points can still bet 50, so nobody is out of it.']},
+ {e:'🤫',t:'House rules',b:['No searching for answers. Get caught and your team misses the next question.','Once you start answering, that\'s your answer.','The host\'s decision is final… mostly!']}];
+let HT=0;
+function howTo(k){HT=Math.max(0,Math.min(HOWTO.length-1,k||0));newScreen();renderTrack(false);const h=HOWTO[HT],last=HT===HOWTO.length-1;
+ pub({phase:'wait',round:'How to play',msg:h.t});
+ $('#main').innerHTML=`${head('📖 How to play')}<div class="howto"><div class="bigemo">${h.e}</div><h2 class="htitle">${h.t}</h2><ul class="hlist">${h.b.map(x=>`<li>${x}</li>`).join('')}</ul>
+ <div class="dots">${HOWTO.map((_,i)=>`<i class="${i===HT?'on':''}"></i>`).join('')}</div>
+ <div class="row center"><button class="ghost" id="hb" ${HT?'':'disabled'}>◀ Back</button> <button class="big green" id="hn">${last?'Let\'s play! ➜':'Next ➜'}</button></div></div>`;
+ const next=()=>last?toHub():howTo(HT+1),back=()=>howTo(HT-1);
+ $('#hn').onclick=next;$('#hb').onclick=back;keyH=e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();next()}if(e.key==='ArrowLeft')back()};
+ remote({title:'📖 How to play · '+(HT+1)+' of '+HOWTO.length,sub:h.t,buttons:[{id:'hn'+HT,label:last?'Let\'s play! ➜':'Next ➜',kind:'go',fn:next},...(HT?[{id:'hb'+HT,label:'◀ Back',kind:'',fn:back}]:[]),{id:'hx',label:'Skip to the rounds',kind:'',fn:toHub}]})}
+const ROUND_RULES={
+ intro:['The start of a song plays: 3 seconds, then 6, then 10.','Buzz when you know it: name the <b>title</b> (+10) and <b>artist</b> (+10), and your team can guess the <b>year</b> for a bonus.','Anything you miss, the next team can steal for 5.'],
+ bell:['The question appears with no options. Buzz and answer for <b>+20</b>.','Nobody buzzing? After 8 seconds four options appear, worth +10, and you can tap your answer on your phone.','Wrong answer: your team is frozen out of that question.'],
+ doors:['Take turns picking a door from 1 to 24.','Behind each one: a question for your level, a present, a Grinch or a score swap!','Get it wrong and the next team can steal. You can tap your answer on your phone.'],
+ frosty:['An emoji clue for a Christmas film or song slowly unfreezes.','Buzz early for up to 30 points. It drops to 5 as it clears.','Wrong guess: your team is frozen out of that clue.'],
+ code:['Each team gets 60 seconds.','One player reads the nonsense out loud, fast. The rest of the team shouts what it really says.','+10 for every one you crack. Other teams: no helping!'],
+ riddle:['"What am I?" Three clues, from hardest to easiest.','Buzz on clue 1 for 30 points, clue 2 for 20, clue 3 for 10.','Wrong guess: your team is frozen out of that riddle.'],
+ family:['Questions about your own family!','Take turns. Each right answer is +10, and the next team can steal a miss.'],
+ cracker:['Pass the cracker round your team, answering quick questions in turn on your phone.','It goes BANG at a random moment. Whoever is holding it costs the team 10 points!'],
+ lightning:['90 seconds of rapid-fire questions, buzzers on the whole time.','Right +10, wrong −5 and a 3-second freeze.'],
+ final:['First you see the category, then secretly bet on your phone.','Then the question. Type your team\'s answer on your phone.','Right wins your bet, wrong loses it. Then we crown the winner!']};
+function roundIntro(r){newScreen();renderTrack(true);const rules=ROUND_RULES[r.id]||[];
+ pub({phase:'wait',round:r.name,who:null,msg:'Next round: '+r.name});
+ $('#main').innerHTML=`${head(r.emo+' '+r.name)}<div class="howto"><div class="bigemo">${r.emo}</div><h2 class="htitle">How this round works</h2><ul class="hlist">${rules.map(x=>`<li>${x}</li>`).join('')}</ul>
+ <div class="row center"><button class="ghost" onclick="toHub()">◀ Rounds</button> <button class="big green" id="rgo">▶ Start the round</button></div></div>`;
+ const go=()=>{keyH=null;r.go()};$('#rgo').onclick=go;keyH=enterKey(go);
+ remote({title:r.emo+' '+r.name,sub:'The rules are on the TV',buttons:[{id:'rgo',label:'▶ Start the round',kind:'go',fn:go},{id:'rback',label:'◀ Rounds',kind:'',fn:toHub}]})}
 function askReset(){$('#rs').innerHTML=`Reset all scores and start again? <button class="ghost" onclick="resetGame()">Yes, reset</button> <button class="ghost" onclick="toHub()">Cancel</button>`}
 function resetGame(){LEDGER=[];S.teams.forEach(t=>{t.score=0;t.pIdx=0;t.players.forEach(p=>{p.lvl=startLevel(p.age);p.streak=0})});S.turnTeam=0;S.played={};S.doors=null;save();toHub()}
 
@@ -274,7 +309,10 @@ function delPlayer(i,j){S.teams[i].players.splice(j,1);save();renderSetup()}
 function startGame(){S.teams.forEach(t=>{t.players=t.players.filter(p=>p.name.trim());t.name=t.name.trim()||'Team';if(typeof t.score!=='number')t.score=0;if(typeof t.pIdx!=='number')t.pIdx=0});
  const noAge=S.teams.flatMap(t=>t.players).find(p=>!(+p.age>0));if(noAge){renderSetup();$('#err').textContent=`Please give ${noAge.name} an age.`;return}
  const bad=S.teams.find(t=>!t.players.length);if(bad){renderSetup();$('#err').textContent=`${bad.name} needs at least one named player.`;return}
- S.started=true;save();ac();SFX.jingle();toHub()}
+ S.started=true;save();ac();SFX.jingle();startChoice()}
+function startChoice(){newScreen();renderTrack(true);pub({phase:'wait',round:'',who:null,msg:'The game is about to start!'});
+ $('#main').innerHTML=`<div class="info"><div class="bigemo">🎄</div><h1 class="title">Let's play!</h1><p class="sub">Want a quick run-through of how the game works first?</p><div class="row center"><button class="big green" onclick="howTo(0)">📖 Show how to play</button> <button class="ghost" onclick="toHub()">Skip to the rounds ➜</button></div></div>`;
+ remote({title:"Let's play!",sub:'Show the instructions on the TV first?',buttons:[{id:'ht',label:'📖 Show how to play',kind:'go',fn:()=>howTo(0)},{id:'skip',label:'Skip to the rounds ➜',kind:'',fn:toHub}]})}
 
 // ---------- music setup (Name That Intro) ----------
 async function refreshMusicTable(){const box=$('#mlist');if(!box)return;const songs=await Music.list();const used=songs.filter(s=>s.use).length;
@@ -292,6 +330,7 @@ async function renderMusic(){newScreen();renderTrack(false);
  <div class="sub">Find songs on Deezer, or add your own MP3 or M4A files, or both. Check the years: songs from compilations often carry the compilation's year.</div>
  <div class="dz"><h3>🎧 Find songs on Deezer</h3><form id="dzf" class="dzrow"><input id="dzq" placeholder="Song and artist, e.g. Last Christmas Wham" autocomplete="off"><button class="big green" type="submit">Search</button></form><div id="dzres"></div>
  <p class="attrib">Song previews from Deezer. Each is a 30-second clip chosen by Deezer, often from the middle of the song rather than the very start. Deezer search works on the live site, not in ?dev=1 mode.</p></div>
+ <div class="plbar">Your list is saved in this browser and stays between games. To move it to another laptop or address: <button class="ghost sm" id="plsave">⬇️ Save playlist to a file</button> <label class="ghost sm"><input type="file" id="plload" accept=".json,application/json" hidden>⬆️ Load a playlist file</label> <span id="plmsg"></span></div>
  <div class="drop" id="drop">💾 Your own files: drop them here, or <label class="ghost sm"><input type="file" id="mf" multiple accept="audio/*,.mp3,.m4a" hidden>choose files</label> <label class="ghost sm"><input type="file" id="md" webkitdirectory multiple hidden>choose a folder</label> (they play the real intro and stay on this computer)<div id="mstatus"></div></div>
  <div id="mlist"></div>
  <div class="center" style="margin-top:1em"><button class="big green" onclick="toHub()">Done</button></div>`;
@@ -299,6 +338,8 @@ async function renderMusic(){newScreen();renderTrack(false);
  $('#mf').onchange=e=>addFiles(e.target.files);$('#md').onchange=e=>addFiles(e.target.files);
  const dr=$('#drop');dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');addFiles(e.dataTransfer.files)};
  const have=new Set((await Music.list()).filter(s=>s.deezerId).map(s=>s.deezerId));
+ $('#plsave').onclick=async()=>{const blob=new Blob([await Music.exportJSON()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='showdown-playlist.json';document.body.appendChild(a);a.click();a.remove();$('#plmsg').textContent='Saved (Deezer songs and your edits; your own files need adding again on another laptop).'};
+ $('#plload').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const n=await Music.importJSON(await f.text());$('#plmsg').textContent=n+' songs loaded';refreshMusicTable()}catch(err){$('#plmsg').textContent='That file isn\'t a Showdown playlist.'}};
  $('#dzf').onsubmit=async e=>{e.preventDefault();const q=$('#dzq').value.trim();if(q.length<2)return;const box=$('#dzres');box.innerHTML='Searching…';
   let res;try{res=await Music.searchDeezer(q)}catch(err){box.innerHTML='<p class="bad">Deezer search isn\'t available here. It needs the live site (the /api function).</p>';return}
   if(!res.length){box.innerHTML='<p>No matches. Try the song and artist together.</p>';return}
@@ -488,7 +529,7 @@ function bellQ(){newScreen();const tok=SCR,k=BELL.k,kind=BELL_PLAN[k],elves=kind
   const wrong=()=>{clearChoice();const pen=p.age<=8?0:lose();if(pen)award(ti,-pen);pflash(ti,-pen,p.id);SFX.wrong();frozen.add(ti);
    if(!canBuzzTeams(frozen,(pp,tt)=>!elves||pp.age<=11).length)return reveal(null);
    $('#bp').innerHTML=`<div class="infotext">❄️ ${teamTag(ti)} is frozen out. Anyone else?</div>`;rearm();tm&&tm.resume()};
-  if(optsShown)setChoice(ti,q.opts,i=>{if(fin)return;if(i===ci)right();else{$('#bo'+i).classList.add('wrong');wrong()}});
+  if(optsShown)setChoice(ti,q.opts,i=>{if(fin)return;if(i===ci)right();else{$('#bo'+i).classList.add('wrong');wrong()}},[],q.q);
   remote({title:p.name+' ('+S.teams[ti].name+') buzzed',sub:q.q,secret:'Answer: '+q.a,buttons:[{id:'y',label:'✔ Right (+'+win()+')',kind:'go',fn:right},{id:'n',label:'✘ Wrong',kind:'bad',fn:wrong}]})}
  function reveal(){if(fin)return;fin=true;clearChoice();tm&&tm.stop();clearInterval(rd);disarm('reveal');pub({msg:'Answer: '+q.a});
   words.forEach(w=>w.classList.add('on'));$('#bopts').classList.remove('hidden');$('#bo'+ci).classList.add('right');
@@ -623,13 +664,16 @@ function onAnswer(d){if(!FI||FI.stage!=='q'||!d||typeof d.text!=='string')return
 function judge(i,ok){FI.res[i]=ok;$('#jy'+i).className='ghost'+(ok?' on':'');$('#jn'+i).className='ghost'+(ok?'':' off');$('#apply').disabled=FI.res.some(r=>r===null);judgeRemote()}
 function judgeRemote(){const all=!FI.res.some(r=>r===null);remote({title:'Who got it right?',sub:'Answer: '+FI.q.a+' · '+S.teams.map((t,i)=>t.emoji+' '+(FI.ans&&FI.ans[i]?'“'+FI.ans[i]+'”':'(paper)')).join('  '),buttons:[...S.teams.flatMap((t,i)=>[{id:'jy'+i+'_'+FI.res[i],label:(FI.res[i]===true?'✅ ':'')+t.emoji+' Right',kind:'half',color:col(i),fn:()=>judge(i,true)},{id:'jn'+i+'_'+FI.res[i],label:(FI.res[i]===false?'❌ ':'')+t.emoji+' Wrong',kind:'half',color:col(i),fn:()=>judge(i,false)}]),...(all?[{id:'apply',label:'🏆 Crown the winner',kind:'go',fn:applyFinal}]:[])]})}
 function applyFinal(){if(FI.res.some(r=>r===null))return;S.teams.forEach((t,i)=>t.score+=FI.res[i]?FI.w[i]:-FI.w[i]);S.played.final=true;save();renderTrack();winner()}
-function winner(){newScreen();const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);const top=r.filter(x=>x.t.score===r[0].t.score);
+function askEndGame(){const prev={RC,RCFN};
+ const cancel=()=>{RC={...prev.RC,rv:RC.rv+1};RCFN=prev.RCFN;pushRemote()};
+ remote({title:'🏁 End the game?',sub:'Every screen shows the final scores. You can still go back to the rounds afterwards.',buttons:[{id:'endyes',label:'🏁 Yes, end the game',kind:'bad',fn:()=>winner(true)},{id:'endno',label:'Cancel',kind:'',fn:cancel}]})}
+function winner(ended){newScreen();Music.stop();if(BZ)BZ.open=false;const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);const top=r.filter(x=>x.t.score===r[0].t.score);
  SFX.fanfare();setTimeout(SFX.jingle,900);const title=top.length>1?"It's a draw!":r[0].t.name+' win!';
  $('#main').innerHTML=`<div class="info"><div class="bigemo">🏆</div><h1 class="title">${esc(title)}</h1>
  <div class="podium">${r.map((x,k)=>`<div class="prank" style="--c:${col(x.i)}"><span>${['🥇','🥈','🥉','🎄'][k]} ${x.t.emoji} ${esc(x.t.name)}</span><span>${x.t.score}</span></div>`).join('')}</div>
  <div class="foot">${top.length>1?`<button class="big" onclick="closest([${top.map(x=>x.i).join(',')}])">⚖️ Tie-break: Closest Wins</button>`:''}<button class="ghost" onclick="toHub()">☰ Back to rounds</button><button class="ghost" onclick="resetGame()">🔄 New game</button></div></div>`;
  const cs=['#ffd166','#e63946','#2a9d8f','#ffffff','#8ecae6'];for(let k=0;k<140;k++){const c=document.createElement('div');c.className='confetti';c.style.left=Math.random()*100+'vw';c.style.background=cs[k%cs.length];c.style.animationDuration=(2.5+Math.random()*3)+'s';c.style.animationDelay=Math.random()*1.5+'s';document.body.appendChild(c);setTimeout(()=>c.remove(),7500)}
- pub({round:'',phase:'wait',who:null,msg:'🏆 '+title});
+ pub({round:'',phase:'ended',who:null,choice:null,wager:null,answer:null,msg:'🏆 '+title});
  remote({title:'🏆 '+title,sub:top.length>1?'Level on points: play the tie-break':'Merry Christmas!',buttons:[...(top.length>1?[{id:'tb',label:'⚖️ Tie-break: Closest Wins',kind:'go',fn:()=>closest(top.map(x=>x.i))}]:[]),{id:'hub',label:'☰ Back to rounds',kind:'',fn:toHub},{id:'new',label:'🔄 New game',kind:'bad',fn:resetGame}]})}
 
 // Turn rounds: phones just show whose go it is

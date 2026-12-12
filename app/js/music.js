@@ -95,6 +95,23 @@
       await tx('readwrite', s => s.put(rec));
       return true;
     },
+    // Playlist file: Deezer songs and all edits (title, artist, year, start, ticked). Your own audio files can't go in it.
+    async exportJSON() {
+      const all = await this.list();
+      return JSON.stringify({ app: 'advent-showdown', version: 1, saved: new Date().toISOString(),
+        songs: all.filter(s => s.deezerId).map(s => ({ deezerId: s.deezerId, title: s.title, artist: s.artist, year: s.year, start: s.start || 0, use: !!s.use })) }, null, 1);
+    },
+    async importJSON(text) {
+      const j = JSON.parse(text); if (!j || !Array.isArray(j.songs)) throw new Error('Not a playlist file');
+      let n = 0;
+      for (const x of j.songs) {
+        const id = Number(x.deezerId); if (!id) continue;
+        const rec = { id: 'dz' + id, deezerId: id, name: 'Deezer', title: String(x.title || ''), artist: String(x.artist || ''),
+          year: parseInt(x.year, 10) || null, start: Math.max(0, parseFloat(x.start) || 0), use: x.use !== false };
+        await tx('readwrite', st => st.put(rec)); n++;
+      }
+      return n;
+    },
     async src(rec) {
       if (rec.deezerId) {
         const j = await this.deezerTrack(rec.deezerId);

@@ -37,3 +37,8 @@ main{padding:.8em}
 .betbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:.4em;width:100%;max-width:20em;margin-top:.6em}
 .betbtns .ghost{font-size:1.2em;padding:.6em 0}
 .ansin{width:100%;font-size:1.4em;padding:.5em;margin-top:.6em;text-align:center}
+.pq{font-size:1.4em;font-weight:900;line-height:1.25;margin-bottom:.5em;max-width:24em}
+.rbtn.endgame{width:100%;text-align:center;margin-top:1.5em;background:rgba(242,92,102,.12);border-color:#f25c66}
+.final{display:grid;gap:.4em;width:100%;max-width:22em;margin:.8em 0}
+.frow{display:flex;justify-content:space-between;background:var(--card);border-left:.4em solid var(--c);border-radius:.5em;padding:.5em .8em;font-size:1.2em;font-weight:800}
+.frow.mine{box-shadow:0 0 0 2px var(--gold) inset}

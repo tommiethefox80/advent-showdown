@@ -124,9 +124,16 @@ function render() {
   clearTimeout(liveTimer);
   let body = '', cls = 'idle';
   const frozen = (ST.frozen || []).includes(m.t), tooOld = ST.maxAge && m.a > ST.maxAge, locked = (ST.locked || []).includes(PID);
+  if (ph === 'ended') {
+    const ranked = (ST.teams || []).map((t, i) => ({ t, i })).sort((a, b) => b.t.s - a.t.s);
+    const top = ranked.length ? ranked[0].t.s : 0;
+    cls = ranked.length && ranked[0].i === m.t ? 'won' : 'idle';
+    body = `<div class="bigicon">🏁</div><div class="bstate">${esc(ST.msg || 'Game over')}</div><div class="final">${ranked.map((x, k) => `<div class="frow ${x.i === m.t ? 'mine' : ''}" style="--c:${okColor(x.t.c)}"><span>${x.t.s === top ? '🏆' : ['🥇', '🥈', '🥉', '🎄'][k]} ${esc(x.t.e)} ${esc(x.t.n)}</span><b>${esc(x.t.s)}</b></div>`).join('')}</div><div class="bsub">Merry Christmas!</div>`;
+  }
   const wg = ST.wager, ch = ST.choice;
   const an = ST.answer;
-  if (an && Array.isArray(an.done)) {
+  if (ph === 'ended') { /* final scores, set above */ }
+  else if (an && Array.isArray(an.done)) {
     cls = 'idle';
     body = an.done[m.t] ? `<div class="bigicon">✅</div><div class="bstate">Answer sent</div><div class="bsub">${esc(sentAns || '')}</div>`
       : `<div class="bstate">Type your team's answer</div><input id="ansin" class="ansin" maxlength="80" autocomplete="off" placeholder="Your answer" value="${esc(draftAns)}"><button class="big green" id="anssend" style="margin-top:.6em;width:100%">Send answer</button><div class="bsub">One answer per team. You can't change it once sent.</div>`;
@@ -140,10 +147,10 @@ function render() {
       <button class="big green" id="betlock" style="margin-top:.8em">🔒 Lock in ${bet}</button>`}`;
   } else if (ch && ch.team === m.t) {
     if (pickedQ === ch.qid) { cls = 'pressed'; body = `<div class="bigicon">🔒</div><div class="bstate">Locked in</div><div class="bsub">${esc(pickedTxt)}</div>`; }
-    else { cls = 'choose'; body = `<div class="bstate">Tap your answer</div><div class="choices">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>`; }
+    else { cls = 'choose'; body = `${ch.q ? `<div class="pq">${esc(ch.q)}</div>` : ''}<div class="bsub">Tap your answer</div><div class="choices">${(ch.opts || []).map((t, i) => (ch.dis || []).includes(i) ? '' : `<button class="choice" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>`; }
   } else if (ch && ph !== 'armed' && ph !== 'answering') {
     const ct = (ST.teams || [])[ch.team] || {};
-    body = `<div class="bigicon">🤔</div><div class="bstate">${esc(ct.e || '')} ${esc(ct.n || '')} is answering</div>`;
+    body = `<div class="bigicon">🤔</div><div class="bstate">${esc(ct.e || '')} ${esc(ct.n || '')} is answering</div>${ch.q ? `<div class="bsub">${esc(ch.q)}</div>` : ''}`;
   } else if (ph === 'armed') {
     const liveAt = ST.armAt - HEAD(m.a), wait = liveAt - tvNow();
     if (frozen) { cls = 'frozen'; body = `<div class="bigicon">❄️</div><div class="bstate">Frozen out</div><div class="bsub">Your team already had a go</div>`; }
@@ -209,6 +216,7 @@ function renderHost() {
   <div class="rmbar"><span>🎩 Host · <b>${esc(CODE)}</b> ${!C.connected || stale ? '<span class="bad">reconnecting…</span>' : '<span class="ok">● live</span>'}</span><span><button class="ghost sm" data-id="g:mute">${st.muted ? '🔇' : '🔊'}</button> <button class="ghost sm" data-id="g:hub">☰ Rounds</button></span></div>
   <div class="rmteams">${teams.map((t, i) => `<div class="rmteam ${i === st.turn ? 'on' : ''}" style="--c:${okColor(t.c)}"><span>${esc(t.e)} ${esc(t.n)}</span><b>${esc(t.s)}</b><span class="rmadj">${[-10, -5, 5, 10, 20].map(v => `<button data-id="g:adj:${i}:${v}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}</span></div>`).join('')}</div>
   ${st.undo ? `<button class="rbtn undo" data-id="g:undo">↩ Undo last score: ${esc(st.undo)}</button>` : ''}
+  <button class="rbtn endgame" data-id="g:end">🏁 End game for everyone</button>
   <div class="rmtitle">${esc(st.title)}</div>${st.sub ? `<div class="rmsub">${esc(st.sub)}</div>` : ''}
   ${st.secret ? `<div class="rmsecret">🤫 ${esc(st.secret)}</div>` : ''}
   ${doorBtns.length ? `<div class="rmdoors">${doorBtns.map(bh).join('')}</div>` : ''}
