@@ -9,7 +9,7 @@ using Microsoft.Azure.Functions.Worker.Http;
 namespace AdventShowdown.Api;
 
 /// <summary>
-/// GET /api/join?role=tv|host|player&amp;code=ABC123&amp;key=...
+/// GET /api/join?role=tv|host|player&amp;game=ABC123&amp;key=...
 /// Returns a short-lived Web PubSub client URL whose token only allows the groups
 /// that this role needs for this one game.
 ///
@@ -49,7 +49,8 @@ public class Negotiate
     {
         var query = HttpUtility.ParseQueryString(req.Url.Query);
         var role = (query["role"] ?? "").ToLowerInvariant();
-        var code = (query["code"] ?? "").ToUpperInvariant();
+        // The game code travels as "game": Azure Functions reserves "code" for its own function keys.
+        var code = (query["game"] ?? "").ToUpperInvariant();
         var key = query["key"] ?? "";
 
         var connectionString = Environment.GetEnvironmentVariable("WebPubSubConnectionString");

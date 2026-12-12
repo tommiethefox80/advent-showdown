@@ -52,7 +52,7 @@
       async function open() {
         let n;
         try {
-          n = await negotiate({ role: opts.role, code: conn.code || opts.code, key: conn.key || opts.key });
+          n = await negotiate({ role: opts.role, game: conn.code || opts.code, key: conn.key || opts.key });
         } catch (e) {
           if (first) { first = false; return reject(e); }
           return retry();
