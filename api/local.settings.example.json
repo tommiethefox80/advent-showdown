@@ -1,0 +1,9 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "WebPubSubConnectionString": "Endpoint=https://<your-name>.webpubsub.azure.com;AccessKey=<key>;Version=1.0;",
+    "HostKeySecret": "<any long random string>"
+  }
+}

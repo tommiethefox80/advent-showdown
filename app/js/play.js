@@ -1,0 +1,160 @@
+// Phone page: a player's buzzer, or the host remote (#h=CODE.KEY)
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const okColor = c => /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#555';
+const HEAD = a => a <= 8 ? 1500 : a <= 12 ? 750 : 0;
+
+const H = new URLSearchParams(location.hash.slice(1));
+const MODE = H.has('h') ? 'host' : 'player';
+let CODE = '', KEY = '';
+if (MODE === 'host') { [CODE, KEY] = String(H.get('h') || '').split('.'); }
+else CODE = String(H.get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+let C = null, ST = null, LAST = 0, OFFSET = 0, BEST = 1e9, PID = null, pressedQ = 0, earlyUntil = 0, lastFlash = -1, liveTimer = null, buzzedVib = 0;
+const T0 = {};
+try { PID = localStorage.getItem('acs-pid-' + CODE); } catch (e) { }
+
+function screen(html) { $('#main').innerHTML = html; }
+
+// ---------- start ----------
+if (!CODE) codeEntry(); else connect();
+
+function codeEntry(err) {
+  screen(`<div class="rm"><h1 class="title">Advent Calendar Showdown</h1><p class="sub">Enter the game code from the TV.</p>
+  <input id="cin" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="CODE">
+  <button class="big green" id="cgo" style="width:100%;margin-top:.6em">Join</button><div class="err">${esc(err || '')}</div></div>`);
+  const go = () => { const c = $('#cin').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 6) return codeEntry('The code has 6 characters.'); location.hash = 'c=' + c; location.reload(); };
+  $('#cgo').onclick = go; $('#cin').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+async function connect() {
+  screen(`<div class="rm"><div class="rmwait">Connecting…</div></div>`);
+  try { C = await RT.connect({ role: MODE, code: CODE, key: KEY }); }
+  catch (e) {
+    if (MODE === 'host') return screen(`<div class="rm"><div class="rmwait">This host link isn't valid any more.<br><small>Scan the host QR code on the TV again.</small></div></div>`);
+    return codeEntry(e.status === 400 || e.status === 403 ? "That code didn't work. Check the TV." : 'Could not connect. Check your internet and try again.');
+  }
+  C.onStatus(() => MODE === 'host' ? renderHost() : render());
+  if (MODE === 'host') {
+    C.on('state', (d, m) => { if (m.kind === 'h' && d) { ST = d; LAST = Date.now(); renderHost(); } });
+    const hi = () => C.send('h', 'hhello', {});
+    C.onOpen(hi); hi();
+    setInterval(() => { if (Date.now() - LAST > 40000) hi(); renderHost(); }, 5000);
+    renderHost();
+  } else {
+    C.on('state', (d, m) => {
+      if (m.kind !== 'pub' || !d) return;
+      if (!ST && d.flash) lastFlash = d.flash.k;
+      ST = d; LAST = Date.now(); render();
+    });
+    C.on('syncr', (d, m) => { if (m.kind === 'pub' && d && Array.isArray(d.r)) onSyncReply(d); });
+    C.on('early', (d, m) => { if (m.kind === 'pub' && d && d.pid === PID) { earlyUntil = Date.now() + 1000; render(); setTimeout(render, 1050); } });
+    const start = () => { hello(); syncClock(); };
+    C.onOpen(start); start();
+    setInterval(() => { if (Date.now() - LAST > 45000) hello(); }, 15000);
+    setInterval(() => { BEST += 20; syncClock(3); }, 60000);
+    render();
+  }
+}
+
+// ---------- clock sync ----------
+function hello() { C && C.send('in', 'hello', { pid: PID || null }); }
+function syncClock(n = 6) {
+  for (let i = 0; i < n; i++) setTimeout(() => {
+    const id = Math.random().toString(36).slice(2, 12); T0[id] = Date.now(); C.send('in', 'sync', { id });
+  }, i * 300);
+}
+function onSyncReply(d) {
+  const t1 = Date.now();
+  d.r.forEach(r => {
+    const t0 = T0[r.id]; if (!t0) return; delete T0[r.id];
+    const rtt = (t1 - t0) - (d.s - r.r), off = ((r.r - t0) + (d.s - t1)) / 2;
+    if (rtt < BEST) { BEST = rtt; OFFSET = off; }
+  });
+}
+const tvNow = () => Date.now() + OFFSET;
+
+// ---------- player ----------
+function me() { return ST && Array.isArray(ST.roster) ? ST.roster.find(p => p.id === PID) : null; }
+function pickName() {
+  const teams = ST.teams || [];
+  screen(`<div class="rm"><h1 class="title">Who are you?</h1><p class="sub">Tap your name to get your buzzer.</p>
+  ${teams.map((t, ti) => `<div class="pickteam" style="--c:${okColor(t.c)}"><div class="pthead">${esc(t.e)} ${esc(t.n)}</div>
+   ${(ST.roster || []).filter(p => p.t === ti).map(p => `<button class="rbtn pick" data-pid="${esc(p.id)}">${esc(p.n)}</button>`).join('')}</div>`).join('')}
+  <p class="center"><small>Not on the list? Ask the host to add you on the TV.</small></p></div>`);
+  document.querySelectorAll('[data-pid]').forEach(b => b.onclick = () => {
+    PID = b.dataset.pid; try { localStorage.setItem('acs-pid-' + CODE, PID); } catch (e) { }
+    hello(); wake(); render();
+  });
+}
+let wakeLock = null;
+function wake() { try { if ('wakeLock' in navigator && !wakeLock) navigator.wakeLock.request('screen').then(w => { wakeLock = w; w.onrelease = () => wakeLock = null; }).catch(() => { }); } catch (e) { } }
+function render() {
+  if (MODE !== 'player') return;
+  if (!ST) return screen(`<div class="rm"><div class="rmwait">Waiting for the TV…<br><small>Game code ${esc(CODE)}</small></div></div>`);
+  const m = me(); if (!m) return pickName();
+  const team = (ST.teams || [])[m.t] || {}, ph = ST.phase;
+  clearTimeout(liveTimer);
+  let body = '', cls = 'idle';
+  const frozen = (ST.frozen || []).includes(m.t), tooOld = ST.maxAge && m.a > ST.maxAge, locked = (ST.locked || []).includes(PID);
+  if (ph === 'armed') {
+    const liveAt = ST.armAt - HEAD(m.a), wait = liveAt - tvNow();
+    if (frozen) { cls = 'frozen'; body = `<div class="bigicon">❄️</div><div class="bstate">Frozen out</div><div class="bsub">Your team already had a go</div>`; }
+    else if (tooOld) { cls = 'idle'; body = `<div class="bigicon">🧝</div><div class="bstate">Little Elves only</div><div class="bsub">This one is for players aged ${ST.maxAge} and under</div>`; }
+    else if (Date.now() < earlyUntil || locked) { cls = 'early'; body = `<div class="bigicon">✋</div><div class="bstate">${locked ? 'Frozen for a moment' : 'Too early!'}</div>`; }
+    else if (pressedQ === ST.qid) { cls = 'pressed'; body = `<div class="bigicon">🔔</div><div class="bstate">Buzzed!</div><div class="bsub">Waiting…</div>`; }
+    else if (wait > 0) { cls = 'ready'; body = `<button class="buzz notyet" id="bz">Get ready…</button>`; liveTimer = setTimeout(render, wait + 10); }
+    else { cls = 'live'; body = `<button class="buzz" id="bz">BUZZ!</button>`; }
+  } else if (ph === 'answering') {
+    const w = (ST.roster || []).find(p => p.id === ST.who), wt = w ? (ST.teams || [])[w.t] || {} : {};
+    if (ST.who === PID) { cls = 'won'; body = `<div class="bigicon">🎤</div><div class="bstate">You're in!</div><div class="bsub">Answer out loud now</div>`; if (buzzedVib !== ST.qid) { buzzedVib = ST.qid; try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { } } }
+    else if (w && w.t === m.t) { cls = 'team'; body = `<div class="bigicon">🤞</div><div class="bstate">${esc(w.n)} is answering</div><div class="bsub">for your team</div>`; }
+    else { cls = 'beaten'; body = `<div class="bigicon">😮</div><div class="bstate">Beaten by ${esc(w ? w.n : 'someone')}</div><div class="bsub">${esc(wt.e || '')} ${esc(wt.n || '')}</div>`; }
+  } else {
+    body = `<div class="bigicon">${ph === 'lobby' ? '🎄' : ph === 'reveal' ? '👀' : '📺'}</div><div class="bstate">${esc(ST.msg || 'Watch the TV')}</div>`;
+  }
+  const fl = ST.flash; let flashHtml = '';
+  if (fl && fl.k > lastFlash) { lastFlash = fl.k; if (fl.ti === m.t) { flashHtml = `<div class="flash ${fl.pts > 0 ? 'good' : fl.pts < 0 ? 'bad' : 'meh'}">${fl.pts > 0 ? '✔ +' + fl.pts : fl.pts < 0 ? '✘ ' + fl.pts : '✘'}</div>`; } }
+  screen(`<div class="player ${cls}" style="--tc:${okColor(team.c)}">
+   <div class="pbar"><span>${esc(team.e || '')} <b>${esc(m.n)}</b> · ${esc(team.n || '')}</span><span>${C && C.connected ? '<span class="ok">●</span>' : '<span class="bad">reconnecting…</span>'} <button class="ghost sm" id="notme">not me</button></span></div>
+   ${ST.round ? `<div class="pround">${esc(ST.round)}</div>` : ''}
+   <div class="pbody">${body}</div>
+   <div class="pscores">${(ST.teams || []).map((t, i) => `<span style="--c:${okColor(t.c)}" class="${i === m.t ? 'mine' : ''}">${esc(t.e)} ${esc(t.s)}</span>`).join('')}</div>
+   ${flashHtml}</div>`);
+  $('#notme').onclick = () => { PID = null; try { localStorage.removeItem('acs-pid-' + CODE); } catch (e) { } render(); };
+  const bz = $('#bz');
+  if (bz) bz.addEventListener('pointerdown', e => { e.preventDefault(); press(); }, { once: true });
+  if (flashHtml) setTimeout(() => { const f = document.querySelector('.flash'); if (f) f.remove(); }, 1800);
+}
+function press() {
+  if (!ST || ST.phase !== 'armed') return;
+  wake();
+  C.send('in', 'buzz', { pid: PID, qid: ST.qid, t: Math.round(tvNow()) });
+  pressedQ = ST.qid;
+  try { navigator.vibrate && navigator.vibrate(30); } catch (e) { }
+  render();
+}
+
+// ---------- host remote ----------
+function rsend(id) {
+  if (!C) return;
+  C.send('h', 'act', { id, rv: ST && ST.rv });
+  document.querySelectorAll('.rbtn').forEach(b => b.disabled = true);
+  setTimeout(() => document.querySelectorAll('.rbtn').forEach(b => b.disabled = false), 1200);
+}
+function renderHost() {
+  const st = ST, stale = !st || Date.now() - LAST > 45000;
+  if (!st) return screen(`<div class="rm"><div class="rmbar"><span>🎩 Host · <b>${esc(CODE)}</b></span></div><div class="rmwait">Waiting for the TV…<br><small>Keep the game open on the TV.</small></div></div>`);
+  const teams = Array.isArray(st.teams) ? st.teams : [], btns = Array.isArray(st.buttons) ? st.buttons : [];
+  const doorBtns = btns.filter(b => b.k === 'door'), half = btns.filter(b => b.k === 'half'), other = btns.filter(b => b.k !== 'door' && b.k !== 'half');
+  const bh = b => { const k = String(b.k || '').split(' ').filter(x => /^[a-z]+$/.test(x)).map(x => 'k-' + x).join(' '); const c = /^#[0-9a-fA-F]{6}$/.test(b.c || '') ? b.c : ''; return `<button class="rbtn ${k}" ${c ? `style="--bc:${c}"` : ''} data-id="${esc(b.id)}">${esc(b.l)}${String(b.k).includes('right') ? ' <span class="rk">✓</span>' : ''}</button>`; };
+  screen(`<div class="rm">
+  <div class="rmbar"><span>🎩 Host · <b>${esc(CODE)}</b> ${!C.connected || stale ? '<span class="bad">reconnecting…</span>' : '<span class="ok">● live</span>'}</span><span><button class="ghost sm" data-id="g:mute">${st.muted ? '🔇' : '🔊'}</button> <button class="ghost sm" data-id="g:hub">☰ Rounds</button></span></div>
+  <div class="rmteams">${teams.map((t, i) => `<div class="rmteam ${i === st.turn ? 'on' : ''}" style="--c:${okColor(t.c)}"><span>${esc(t.e)} ${esc(t.n)}</span><b>${esc(t.s)}</b><span class="rmadj"><button data-id="g:adj:${i}:-5">−5</button><button data-id="g:adj:${i}:5">+5</button></span></div>`).join('')}</div>
+  <div class="rmtitle">${esc(st.title)}</div>${st.sub ? `<div class="rmsub">${esc(st.sub)}</div>` : ''}
+  ${st.secret ? `<div class="rmsecret">🤫 ${esc(st.secret)}</div>` : ''}
+  ${doorBtns.length ? `<div class="rmdoors">${doorBtns.map(bh).join('')}</div>` : ''}
+  ${half.length ? `<div class="rmhalf">${half.map(bh).join('')}</div>` : ''}
+  <div class="rmbtns">${other.map(bh).join('')}</div></div>`);
+  document.querySelectorAll('#main [data-id]').forEach(b => b.onclick = () => rsend(b.dataset.id));
+}

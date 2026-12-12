@@ -1,0 +1,12 @@
+{
+  "platform": { "apiRuntime": "dotnet-isolated:10.0" },
+  "routes": [
+    { "route": "/play", "redirect": "/play.html", "statusCode": 302 }
+  ],
+  "globalHeaders": {
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin"
+  },
+  "mimeTypes": { ".json": "application/json" }
+}

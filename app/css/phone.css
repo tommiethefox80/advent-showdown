@@ -1,0 +1,26 @@
+body.remote-mode{font-size:17px;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+main{padding:.8em}
+.title{font-size:2em}
+.pickteam{background:var(--card);border-left:.4em solid var(--c);border-radius:.6em;padding:.6em;margin:.6em 0}
+.pthead{font-weight:900;margin-bottom:.4em}
+.rbtn.pick{display:block;width:100%;margin:.3em 0;text-align:center;font-size:1.2em}
+.player{min-height:calc(100vh - 1.6em);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+.pbar{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.4em .2em;border-bottom:.25em solid var(--tc)}
+.pround{text-align:center;font-family:'Mountains of Christmas',cursive;font-size:1.6em;color:var(--gold);margin-top:.3em}
+.pbody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:1em .5em}
+.bigicon{font-size:5em}
+.bstate{font-size:1.8em;font-weight:900;margin:.2em 0}
+.bsub{opacity:.8;font-size:1.1em}
+.buzz{width:min(78vw,22em);height:min(78vw,22em);border-radius:50%;font-size:2.6em;font-weight:900;color:#fff;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--tc) 60%,#fff),var(--tc) 60%,color-mix(in srgb,var(--tc) 70%,#000));box-shadow:0 .25em 0 color-mix(in srgb,var(--tc) 50%,#000),0 0 2em var(--tc);touch-action:manipulation;animation:pulse 1s infinite}
+.buzz.notyet{background:#3a4360;box-shadow:0 .25em 0 #222a40;animation:none;font-size:1.6em;color:#ccd}
+.buzz:active{transform:translateY(.15em);box-shadow:0 .1em 0 #000}
+@keyframes pulse{50%{box-shadow:0 .25em 0 color-mix(in srgb,var(--tc) 50%,#000),0 0 3.5em var(--tc)}}
+.player.won .pbody{background:radial-gradient(circle,#1f9e5a55,transparent 70%)}
+.player.frozen .pbody{background:radial-gradient(circle,#8ecae655,transparent 70%)}
+.player.early .pbody{background:radial-gradient(circle,#f4a26155,transparent 70%)}
+.player.beaten .pbody{background:radial-gradient(circle,#8a1c2444,transparent 70%)}
+.pscores{display:flex;justify-content:center;gap:.6em;flex-wrap:wrap;padding:.5em;font-weight:900}
+.pscores span{border-bottom:.2em solid var(--c);padding:0 .3em;opacity:.75}.pscores .mine{opacity:1}
+.flash{position:fixed;inset:0;display:grid;place-items:center;font-size:4.5em;font-weight:900;pointer-events:none;animation:splash 1.7s forwards}
+.flash.good{color:#7fffb2}.flash.bad{color:#ff7b84}.flash.meh{color:#ccc}
+.codein{width:100%;font-size:2.2em;text-align:center;letter-spacing:.25em;font-family:monospace;text-transform:uppercase}

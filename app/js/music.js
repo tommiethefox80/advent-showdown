@@ -1,0 +1,97 @@
+// Music library for Name That Intro.
+// Songs are the host's own files, stored in this browser only (IndexedDB) and never uploaded.
+(function () {
+  const DB = 'acs-music', STORE = 'songs';
+  let dbp = null;
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  function tx(mode, fn) {
+    return db().then(d => new Promise((res, rej) => {
+      const t = d.transaction(STORE, mode), s = t.objectStore(STORE);
+      const out = fn(s);
+      t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+      t.onerror = () => rej(t.error);
+    }));
+  }
+  function readTags(file) {
+    return new Promise(res => {
+      if (!window.jsmediatags) return res({});
+      try {
+        window.jsmediatags.read(file, { onSuccess: r => res(r.tags || {}), onError: () => res({}) });
+      } catch (e) { res({}); }
+    });
+  }
+  function fromName(name) {
+    const base = name.replace(/\.[^.]+$/, '').replace(/^\d+[\s.\-_]+/, '');
+    const m = base.split(/\s+-\s+/);
+    return m.length >= 2 ? { artist: m[0].trim(), title: m.slice(1).join(' - ').trim() } : { artist: '', title: base.trim() };
+  }
+  const isAudio = f => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(f.name);
+
+  const urls = {};
+  let audio = null, stopTimer = null, fadeTimer = null;
+
+  window.Music = {
+    async add(files) {
+      let n = 0;
+      for (const f of Array.from(files)) {
+        if (!isAudio(f)) continue;
+        const tags = await readTags(f), guess = fromName(f.name);
+        const raw = tags.year || (tags.TDRC && tags.TDRC.data) || (tags.TYER && tags.TYER.data) || (tags.TDOR && tags.TDOR.data) || (tags['©day'] && tags['©day'].data) || '';
+        const year = parseInt(String(raw).slice(0, 4), 10) || null;
+        const rec = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          name: f.name, title: (tags.title || guess.title || '').trim(), artist: (tags.artist || guess.artist || '').trim(),
+          year, start: 0, use: true, blob: f
+        };
+        await tx('readwrite', s => s.put(rec)); n++;
+      }
+      return n;
+    },
+    async list() {
+      const all = await tx('readonly', s => s.getAll());
+      return (all || []).sort((a, b) => (a.artist + a.title).localeCompare(b.artist + b.title));
+    },
+    async update(id, patch) {
+      const rec = await tx('readonly', s => s.get(id));
+      if (!rec) return;
+      Object.assign(rec, patch);
+      await tx('readwrite', s => s.put(rec));
+    },
+    async remove(id) { this.stop(); await tx('readwrite', s => s.delete(id)); },
+    url(rec) { if (!urls[rec.id]) urls[rec.id] = URL.createObjectURL(rec.blob); return urls[rec.id]; },
+    // Play `secs` seconds from `from`, with a short fade at the end. Resolves when playback starts.
+    async play(rec, from, secs) {
+      this.stop();
+      audio = audio || new Audio();
+      audio.src = this.url(rec);
+      audio.volume = 1;
+      await new Promise(res => { if (audio.readyState >= 1) res(); else audio.onloadedmetadata = () => res(); });
+      audio.currentTime = Math.max(0, Math.min(from, (audio.duration || 9999) - 1));
+      await audio.play();
+      if (secs) {
+        stopTimer = setTimeout(() => this.stop(true), secs * 1000);
+      }
+    },
+    stop(fade) {
+      clearTimeout(stopTimer); clearInterval(fadeTimer);
+      if (!audio) return;
+      if (fade && !audio.paused) {
+        fadeTimer = setInterval(() => {
+          audio.volume = Math.max(0, audio.volume - 0.2);
+          if (audio.volume <= 0.01) { clearInterval(fadeTimer); audio.pause(); audio.volume = 1; }
+        }, 40);
+      } else { audio.pause(); }
+    },
+    duration() { return audio && isFinite(audio.duration) ? audio.duration : 0; },
+    playing() { return !!audio && !audio.paused; }
+  };
+})();
