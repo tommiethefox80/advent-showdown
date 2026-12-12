@@ -83,6 +83,23 @@ function onSyncReply(d) {
 }
 const tvNow = () => Date.now() + OFFSET;
 
+// ---------- leaving ----------
+function leaveGame() {
+  if (!confirmLeave) { confirmLeave = true; MODE === 'host' ? renderHost() : render(); setTimeout(() => { confirmLeave = false; }, 4000); return; }
+  try {
+    if (MODE === 'host') C && C.send('h', 'hbye', {});
+    else C && C.send('in', 'bye', { pid: PID });
+    localStorage.removeItem('acs-pid-' + CODE); localStorage.removeItem('acs-team-' + CODE);
+  } catch (e) { }
+  setTimeout(() => {
+    history.replaceState(null, '', location.pathname + location.search);
+    screen(`<div class="rm"><div class="rmwait">👋 You've left the game.<br><small>${MODE === 'host' ? 'Scan the host QR code on the TV to host again.' : 'Scan your team\'s QR code on the TV to join again.'}</small></div></div>`);
+    setTimeout(() => location.reload(), 60000);
+  }, 300);
+}
+let confirmLeave = false;
+const leaveBtn = () => `<button class="ghost sm leave" id="leave">${confirmLeave ? 'Tap again to leave' : '🚪 Leave game'}</button>`;
+
 // ---------- player ----------
 function teamIdx() { return ST && Array.isArray(ST.teams) ? ST.teams.findIndex(t => t.id === TEAM) : -1; }
 function me() {
@@ -159,12 +176,17 @@ function render() {
     else if (pressedQ === ST.qid) { cls = 'pressed'; body = `<div class="bigicon">🔔</div><div class="bstate">Buzzed!</div><div class="bsub">Waiting…</div>`; }
     else if (wait > 0) { cls = 'ready'; body = `<button class="buzz notyet" id="bz">Get ready…</button>`; liveTimer = setTimeout(render, wait + 10); }
     else { cls = 'live'; body = `<button class="buzz" id="bz">BUZZ!</button>`; }
+    if (ST.q && !frozen && !tooOld) body = `<div class="pq small">${esc(ST.q)}</div>` + body;
   } else if (ph === 'answering') {
     const wti = typeof ST.who === 'string' && ST.who.startsWith('T:') ? (ST.teams || []).findIndex(t => 'T:' + t.id === ST.who) : -1;
     const w = wti >= 0 ? { n: ST.teams[wti].n, t: wti } : (ST.roster || []).find(p => p.id === ST.who), wt = w ? (ST.teams || [])[w.t] || {} : {};
-    if (ST.who === PID) { cls = 'won'; body = `<div class="bigicon">🎤</div><div class="bstate">You're in!</div><div class="bsub">Answer out loud now</div>`; if (buzzedVib !== ST.qid) { buzzedVib = ST.qid; try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { } } }
+    if (ST.who === PID) { cls = 'won'; body = `<div class="bigicon">🎤</div><div class="bstate">You're in!</div><div class="bsub">Answer out loud now</div>${ST.q ? `<div class="pq" style="margin-top:.6em">${esc(ST.q)}</div>` : ''}`; if (buzzedVib !== ST.qid) { buzzedVib = ST.qid; try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { } } }
     else if (w && w.t === m.t) { cls = 'team'; body = `<div class="bigicon">🤞</div><div class="bstate">${esc(w.n)} is answering</div><div class="bsub">for your team</div>`; }
     else { cls = 'beaten'; body = `<div class="bigicon">😮</div><div class="bstate">Beaten by ${esc(w ? w.n : 'someone')}</div><div class="bsub">${esc(wt.e || '')} ${esc(wt.n || '')}</div>`; }
+  } else if (ST.focus && ph !== 'reveal') {
+    const f = ST.focus, ft = (ST.teams || [])[f.team] || {};
+    if (f.team === m.t) { cls = 'won'; body = `<div class="bstate">${esc(f.title)}</div><div class="${f.big ? 'pcode' : 'pq'}">${esc(f.text)}</div>`; }
+    else body = `<div class="bigicon">⏳</div><div class="bstate">${esc(ft.e || '')} ${esc(ft.n || '')}'s turn</div><div class="bsub">${esc(f.big ? 'They\'re cracking codes. No helping!' : f.text)}</div>`;
   } else {
     body = `<div class="bigicon">${ph === 'lobby' ? '🎄' : ph === 'reveal' ? '👀' : '📺'}</div><div class="bstate">${esc(ST.msg || 'Watch the TV')}</div>`;
   }
@@ -175,7 +197,9 @@ function render() {
    ${ST.round ? `<div class="pround">${esc(ST.round)}</div>` : ''}
    <div class="pbody">${body}</div>
    <div class="pscores">${(ST.teams || []).map((t, i) => `<span style="--c:${okColor(t.c)}" class="${i === m.t ? 'mine' : ''}">${esc(t.e)} ${esc(t.s)}</span>`).join('')}</div>
+   <div class="center">${leaveBtn()}</div>
    ${flashHtml}</div>`);
+  $('#leave').onclick = leaveGame;
   $('#notme').onclick = () => { PID = null; try { localStorage.removeItem('acs-pid-' + CODE); } catch (e) { } render(); };
   document.querySelectorAll('.choice').forEach(b => b.addEventListener('pointerdown', e => {
     e.preventDefault(); const i = +b.dataset.i, c2 = ST.choice; if (!c2) return;
@@ -215,12 +239,14 @@ function renderHost() {
   screen(`<div class="rm">
   <div class="rmbar"><span>🎩 Host · <b>${esc(CODE)}</b> ${!C.connected || stale ? '<span class="bad">reconnecting…</span>' : '<span class="ok">● live</span>'}</span><span><button class="ghost sm" data-id="g:mute">${st.muted ? '🔇' : '🔊'}</button> <button class="ghost sm" data-id="g:hub">☰ Rounds</button></span></div>
   <div class="rmteams">${teams.map((t, i) => `<div class="rmteam ${i === st.turn ? 'on' : ''}" style="--c:${okColor(t.c)}"><span>${esc(t.e)} ${esc(t.n)}</span><b>${esc(t.s)}</b><span class="rmadj">${[-10, -5, 5, 10, 20].map(v => `<button data-id="g:adj:${i}:${v}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}</span></div>`).join('')}</div>
-  ${st.undo ? `<button class="rbtn undo" data-id="g:undo">↩ Undo last score: ${esc(st.undo)}</button>` : ''}
-  <button class="rbtn endgame" data-id="g:end">🏁 End game for everyone</button>
+  <div class="rmtools">${st.undo ? `<button class="rbtn undo" data-id="g:undo">↩ Undo: ${esc(st.undo)}</button>` : ''}<button class="rbtn pen" data-id="g:pen">⚖️ Penalty or bonus</button></div>
   <div class="rmtitle">${esc(st.title)}</div>${st.sub ? `<div class="rmsub">${esc(st.sub)}</div>` : ''}
   ${st.secret ? `<div class="rmsecret">🤫 ${esc(st.secret)}</div>` : ''}
   ${doorBtns.length ? `<div class="rmdoors">${doorBtns.map(bh).join('')}</div>` : ''}
   ${half.length ? `<div class="rmhalf">${half.map(bh).join('')}</div>` : ''}
-  <div class="rmbtns">${other.map(bh).join('')}</div></div>`);
+  <div class="rmbtns">${other.map(bh).join('')}</div>
+  <button class="rbtn endgame" data-id="g:end">🏁 End game for everyone</button>
+  <p class="center">${leaveBtn()}</p></div>`);
   document.querySelectorAll('#main [data-id]').forEach(b => b.onclick = () => rsend(b.dataset.id));
+  $('#leave').onclick = leaveGame;
 }

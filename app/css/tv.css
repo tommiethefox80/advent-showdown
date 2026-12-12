@@ -260,3 +260,13 @@ main{padding-bottom:3.5em}
 .hlist li::marker{color:var(--gold)}
 .dots{display:flex;gap:.5em;justify-content:center;margin:.5em 0 1em}.dots i{width:.7em;height:.7em;border-radius:50%;background:var(--line)}.dots i.on{background:var(--gold)}
 .plbar{text-align:center;font-size:.85em;opacity:.9;margin:.4em 0 1em}.plbar label{cursor:pointer;display:inline-block}
+#penalty{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:12}
+.penbox{background:radial-gradient(circle at 50% 0,var(--c),#0b1630 75%);border:.25em solid #ff4d4d;border-radius:1.2em;padding:1em 2.5em;text-align:center;box-shadow:0 0 3em rgba(0,0,0,.7);animation:penin 4.5s forwards}
+.penbox.good{border-color:#7fffb2}
+.pentitle{font-family:'Mountains of Christmas',cursive;font-size:4em;color:#ff6b6b;line-height:1}
+.penbox.good .pentitle{color:#7fffb2}
+.penteam{font-size:2.4em;font-weight:900;margin:.2em 0}.penteam b{font-size:1.3em}
+.penreason{font-size:1.8em;font-weight:700;color:var(--gold)}
+@keyframes penin{0%{transform:scale(.2) rotate(-6deg);opacity:0}8%{transform:scale(1.08) rotate(2deg);opacity:1}14%{transform:scale(1) rotate(0)}85%{opacity:1}100%{opacity:0;transform:scale(.9)}}
+.ctier{text-align:center;margin-top:.5em}
+.tierb{font-weight:900;padding:.2em .9em;border-radius:1em;font-size:1.1em}.tierb.t1{background:#2a9d8f}.tierb.t2{background:#3a6fd8}.tierb.t3{background:#c1121f}

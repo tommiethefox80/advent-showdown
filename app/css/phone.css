@@ -42,3 +42,10 @@ main{padding:.8em}
 .final{display:grid;gap:.4em;width:100%;max-width:22em;margin:.8em 0}
 .frow{display:flex;justify-content:space-between;background:var(--card);border-left:.4em solid var(--c);border-radius:.5em;padding:.5em .8em;font-size:1.2em;font-weight:800}
 .frow.mine{box-shadow:0 0 0 2px var(--gold) inset}
+.leave{margin-top:.6em;opacity:.8}
+.rmtools{display:grid;grid-template-columns:1fr 1fr;gap:.4em;margin-bottom:.6em}
+.rmtools .rbtn{margin:0;text-align:center;font-size:.95em;padding:.6em .3em}
+.rbtn.pen{background:rgba(255,209,102,.14);border-color:var(--gold)}
+.rmtools .rbtn.undo:only-child{grid-column:1/-1}
+.pq.small{font-size:1.1em;opacity:.9;margin-bottom:1em}
+.pcode{font-family:'Courier New',monospace;font-size:2.2em;font-weight:900;line-height:1.2;margin-top:.5em;border:2px dashed var(--gold);border-radius:.4em;padding:.5em}

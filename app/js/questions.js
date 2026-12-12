@@ -342,3 +342,13 @@ window.RIDDLES=[
 {c:["I have one eye but I can't see.","I'm very thin and very sharp.","You thread cotton through me to sew."],a:"A needle"},
 {c:["You can catch me but you can't throw me.","I'm more common in winter.","I make you sneeze and sniff."],a:"A cold"}
 ];
+
+// Harder Code Breaker phrases (longer), used later in each team's 60 seconds
+CODES.push(
+["Rock King A Round Thug Rismas Tree","Rockin' Around the Christmas Tree"],["Hall Eye Want Furr Kriss Muss Is Ewe","All I Want for Christmas Is You"],
+["Dew They No Its Kriss Muss","Do They Know It's Christmas"],["Dry Thing Home Fork Rist Mass","Driving Home for Christmas"],
+["Fair Re Tail Off Knew York","Fairytale of New York"],["Eye Saw Mummy Kiss Sing Sand Ta Claws","I Saw Mommy Kissing Santa Claus"],
+["Lett Hit Snow Lett Hit Snow","Let it snow, let it snow"],["Slay Bells Ring Gar Ewe Lis Sending","Sleigh bells ring, are you listening"],
+["Eye Wish It Cud Bee Kriss Muss Every Day","I Wish It Could Be Christmas Every Day"],["Thaw Twelve Daze Off Kriss Muss","The Twelve Days of Christmas"],
+["Hav Ewer Self Ah Mare Ree Lit Hell Kriss Muss","Have Yourself a Merry Little Christmas"],["Chest Nuts Roe Sting On Ann Oh Pen Fire","Chestnuts roasting on an open fire"]
+);
