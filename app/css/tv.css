@@ -324,3 +324,14 @@ button[data-auto]:not([data-auto=""])::after{content:' · ' attr(data-auto);opac
 .nhtoggle{display:flex;gap:.6em;align-items:flex-start;justify-content:center;max-width:40em;margin:.8em auto 0;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:.8em;padding:.6em 1em;cursor:pointer;text-align:left}
 .nhtoggle input{width:1.3em;height:1.3em;margin-top:.15em}.nhtoggle span{display:block;opacity:.8;font-size:.9em}
 .nhopts{margin-top:.6em}.nhopts .opt{cursor:default}
+
+/* Sketch It */
+.skq .qtext{font-size:2.3em}
+.sktimer{display:flex;align-items:baseline;justify-content:center;gap:.4em;margin-top:.4em}.sktimer b{font-size:4em;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}.sktimer b.low{color:#ff6b6b;animation:pop .5s infinite alternate}
+.skbar{display:flex;justify-content:space-between;align-items:center;gap:1em;background:rgba(255,255,255,.06);border-radius:.8em;padding:.4em 1em;margin-bottom:.6em}
+.skbar>b{color:var(--gold);font-size:1.25em;text-align:center}.skbar>span{opacity:.85}
+.skgal{display:grid;grid-template-columns:repeat(var(--cols,4),var(--tile,200px));gap:14px;justify-content:center}
+.sktile{background:rgba(255,255,255,.07);border-radius:.8em;padding:6px;border:3px solid var(--c);text-align:center;animation:pop .5s both}
+.sktile canvas{width:calc(var(--tile,200px) - 18px);height:calc(var(--tile,200px) - 18px);border-radius:.5em;display:block;margin:0 auto;background:#fff}
+.sktile .skcap{font-size:.9em;margin-top:.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sktile.best{box-shadow:0 0 1.4em rgba(255,215,0,.8);border-color:var(--gold);transform:scale(1.03)}

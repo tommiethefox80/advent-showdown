@@ -488,3 +488,41 @@ CODES.push(
 ["Har Kthe Hare Rolled Ain Gels Sing","Hark! The Herald Angels Sing",4],
 ["Sill Verb Ells","Silver bells",4]
 );
+
+// ---- Sketch It: describe it, everyone draws it. a = the reveal (none for the silly open ones) ----
+window.SKETCHES=[
+{d:"It's big and grey, with a long trunk and huge flappy ears",a:"An elephant"},
+{d:"It has eight legs and spins a web",a:"A spider"},
+{d:"Black and white, can't fly, and waddles across the ice",a:"A penguin"},
+{d:"Very tall with a long neck and brown patches. It eats leaves from the tops of trees",a:"A giraffe"},
+{d:"Orange with black stripes and very big teeth",a:"A tiger"},
+{d:"Very slow, lives for ages and carries its house on its back",a:"A tortoise"},
+{d:"It hops, keeps its baby in a pouch and lives in Australia",a:"A kangaroo"},
+{d:"Pink, with a curly tail, and loves rolling in mud",a:"A pig"},
+{d:"Lives in the sea and has eight wiggly arms",a:"An octopus"},
+{d:"Lives in a hive, makes honey and buzzes",a:"A bee"},
+{d:"Round and white, made of three balls, with a carrot for a nose",a:"A snowman"},
+{d:"It has antlers and a glowing red nose, and it pulls a sleigh",a:"Rudolph"},
+{d:"A man in a red suit with a big white beard, stuck in a chimney",a:"Santa stuck in a chimney"},
+{d:"A tree covered in lights and baubles, with a star on top",a:"A Christmas tree"},
+{d:"You pull it at dinner. It goes BANG and has a paper hat inside",a:"A Christmas cracker"},
+{d:"A biscuit shaped like a little man, with icing buttons",a:"A gingerbread man"},
+{d:"A sock hanging by the fireplace, stuffed with presents",a:"A Christmas stocking"},
+{d:"The small green vegetable nobody wants on their Christmas plate",a:"A Brussels sprout"},
+{d:"It has two wheels, pedals and a bell",a:"A bicycle"},
+{d:"You wear it on your head to keep warm, and it has a bobble on top",a:"A bobble hat"},
+{d:"It tells the time and has two hands but no arms",a:"A clock"},
+{d:"It flies high in the sky on a string on a windy day",a:"A kite"},
+{d:"A tall red bus with an upstairs",a:"A double-decker bus"},
+{d:"It blasts off with fire coming out of the bottom and flies to the Moon",a:"A rocket"},
+{d:"It has a long neck, is white, and glides on a lake",a:"A swan"},
+{d:"A reindeer on holiday at the beach"},
+{d:"An elf on their day off"},
+{d:"Santa's sleigh after a crash landing"},
+{d:"What Grandma would look like as a superhero"},
+{d:"The family pet opening its Christmas presents"},
+{d:"Dad asleep on the sofa after Christmas dinner"},
+{d:"The best present you've ever had"},
+{d:"A snowman who is melting and not happy about it"},
+{d:"A turkey trying to escape before Christmas"}
+];

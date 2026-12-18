@@ -53,9 +53,10 @@ async function connect() {
     C.on('state', (d, m) => {
       if (m.kind !== 'pub' || !d) return;
       if (!ST && d.flash) lastFlash = d.flash.k;
-      ST = d; LAST = Date.now(); render();
+      ST = d; LAST = Date.now(); render(); sketchSync();
     });
     C.on('syncr', (d, m) => { if (m.kind === 'pub' && d && Array.isArray(d.r)) onSyncReply(d); });
+    C.on('gallery', (d, m) => { if (m.kind === 'pub' && d && Array.isArray(d.items)) { SKS.gal = d; render(); } });
     C.on('whois', (d, m) => { if (m.kind === 'pub') hello(); });   // the TV restarted: check in again
     C.on('early', (d, m) => { if (m.kind === 'pub' && d && d.pid === PID) { earlyUntil = Date.now() + 1000; render(); setTimeout(render, 1050); } });
     const start = () => { hello(); syncClock(); };
@@ -144,6 +145,59 @@ function standing(ti) {
   else line = `${r[k - 1].t.s - me.s} behind ${esc(r[k - 1].t.n)}`;
   return `<div class="standing"><b>${k === 0 && !tied ? '👑' : ['🥇', '🥈', '🥉'][k] || '🎄'} ${tied ? 'Joint ' + ord : ord}</b><span>${line}</span></div>`;
 }
+// ---------- 🎨 Sketch It: the drawing pad and the vote ----------
+let SKS = { id: null, strokes: [], sent: false, vote: null, gal: null, c: 0, w: 1 };
+function sketchSync() {
+  const sk = ST && ST.sketch, m = me();
+  if (!sk || !m || MODE !== 'player') return closePad();
+  if (SKS.id !== sk.id) SKS = { id: sk.id, strokes: [], sent: false, vote: null, gal: SKS.gal && SKS.gal.id === sk.id ? SKS.gal : null, c: SKS.c, w: SKS.w };
+  if (sk.stage === 'draw' && !SKS.sent) openPad(sk);
+  else { if (!SKS.sent && (sk.stage === 'collect' || sk.stage === 'vote')) sendSketch(); closePad(); }
+  if (sk.stage === 'vote' && !SKS.gal) { const now = Date.now(); if (!SKS.asked || now - SKS.asked > 4000) { SKS.asked = now; C.send('in', 'galreq', { pid: PID }); } }
+}
+function sendSketch() { if (SKS.sent) return; SKS.sent = true; if (SK_.count(SKS.strokes)) C.send('in', 'sketch', { pid: PID, id: SKS.id, s: SKS.strokes }); render(); }
+let padTimer = null;
+function closePad() { const p = document.getElementById('skpad'); if (p) p.remove(); clearInterval(padTimer); }
+function openPad(sk) {
+  let pad = document.getElementById('skpad');
+  if (pad && pad.dataset.id === String(sk.id)) return;
+  closePad();
+  pad = document.createElement('div'); pad.id = 'skpad'; pad.dataset.id = sk.id;
+  pad.innerHTML = `<div class="skhead"><b id="sktime">60</b><span>${esc(sk.d)}</span></div><canvas id="skc"></canvas>
+   <div class="sktools">${SK_.PAL.map((c, i) => `<button class="sw ${i === SKS.c ? 'on' : ''} ${i === 7 ? 'rub' : ''}" data-c="${i}" style="--sw:${c}" title="${i === 7 ? 'Rubber' : 'Colour'}">${i === 7 ? '🧽' : ''}</button>`).join('')}</div>
+   <div class="sktools">${SK_.WID.map((w, i) => `<button class="sz ${i === SKS.w ? 'on' : ''}" data-w="${i}"><i style="--d:${[6, 12, 22][i]}px"></i></button>`).join('')}
+   <button class="skb" id="skundo">↩ Undo</button><button class="skb" id="skclr">🗑</button><button class="skb go" id="skdone">✔ Done</button></div>`;
+  document.body.appendChild(pad);
+  const cv = pad.querySelector('#skc'), ctx = cv.getContext('2d');
+  const fit = () => { const sz = Math.max(160, Math.min(innerWidth - 16, innerHeight - 200)), dpr = Math.min(2, devicePixelRatio || 1); cv.style.width = cv.style.height = sz + 'px'; cv.width = cv.height = Math.round(sz * dpr); SK_.draw(ctx, SKS.strokes, cv.width); };
+  fit(); addEventListener('resize', fit);
+  let cur = null, lx = 0, ly = 0, pts = SK_.count(SKS.strokes);
+  const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 4095), Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 4095)]; };
+  const seg = (x0, y0, x1, y1, st) => { const k = cv.width / 4096; ctx.strokeStyle = SK_.PAL[st.c]; ctx.lineWidth = SK_.WID[st.w] * cv.width / 1000; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo(x1 * k + .01, y1 * k); ctx.stroke(); };
+  cv.addEventListener('pointerdown', e => { if (SKS.sent || pts >= SK_.MAXPTS) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); cur = { c: SKS.c, w: SKS.w, p: SK_.enc(x) + SK_.enc(y) }; SKS.strokes.push(cur); pts++; lx = x; ly = y; seg(x, y, x, y, cur); });
+  cv.addEventListener('pointermove', e => { if (!cur) return; e.preventDefault(); const [x, y] = pos(e); if (Math.hypot(x - lx, y - ly) < 14 || pts >= SK_.MAXPTS) return; cur.p += SK_.enc(x) + SK_.enc(y); pts++; seg(lx, ly, x, y, cur); lx = x; ly = y; });
+  const up = () => { cur = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  pad.querySelectorAll('.sw').forEach(b => b.onclick = () => { SKS.c = +b.dataset.c; pad.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === b)); });
+  pad.querySelectorAll('.sz').forEach(b => b.onclick = () => { SKS.w = +b.dataset.w; pad.querySelectorAll('.sz').forEach(x => x.classList.toggle('on', x === b)); });
+  pad.querySelector('#skundo').onclick = () => { SKS.strokes.pop(); pts = SK_.count(SKS.strokes); SK_.draw(ctx, SKS.strokes, cv.width); };
+  const clr = pad.querySelector('#skclr'); clr.onclick = () => { if (clr.dataset.sure) { SKS.strokes = []; pts = 0; SK_.draw(ctx, [], cv.width); delete clr.dataset.sure; clr.textContent = '🗑'; } else { clr.dataset.sure = 1; clr.textContent = 'Sure?'; setTimeout(() => { delete clr.dataset.sure; clr.textContent = '🗑'; }, 2000); } };
+  pad.querySelector('#skdone').onclick = () => { if (!SK_.count(SKS.strokes)) return; sendSketch(); closePad(); };
+  const tick = () => { const el = document.getElementById('sktime'); if (!el) return; const left = Math.max(0, Math.ceil(((ST.sketch && ST.sketch.endAt) - tvNow()) / 1000)); el.textContent = isNaN(left) ? '' : left; el.classList.toggle('low', left <= 10); };
+  tick(); padTimer = setInterval(tick, 250); wake();
+}
+function voteHTML(m, sk) {
+  const g = SKS.gal;
+  if (!g || g.id !== sk.id) return `<div class="bigicon">🖼️</div><div class="bstate">Loading the drawings…</div><div class="bsub">They're on the TV too</div>`;
+  const items = g.items || [], mine = items.filter(x => x.t !== m.t);
+  if (!mine.length) return `<div class="bigicon">🖼️</div><div class="bstate">Everyone else is voting</div><div class="bsub">All the drawings are from your team!</div>`;
+  return `<div class="bsub">${SKS.vote ? `✔ You voted for <b>#${SKS.vote}</b>` : 'Tap your favourite drawing. You can\'t vote for your own team.'}</div>
+   <div class="skvotes">${items.map(x => `<button class="skv ${x.t === m.t ? 'own' : ''} ${SKS.vote === x.k ? 'on' : ''}" data-k="${x.k}" ${x.t === m.t || SKS.vote ? 'disabled' : ''}><canvas width="240" height="240" data-k="${x.k}"></canvas><b>#${x.k}${x.t === m.t ? ' · your team' : ''}</b></button>`).join('')}</div>`;
+}
+function paintVotes() {
+  const g = SKS.gal; if (!g) return;
+  document.querySelectorAll('.skv canvas').forEach(cv => { const it = g.items.find(x => x.k === +cv.dataset.k); if (it) SK_.draw(cv.getContext('2d'), it.s, cv.width); });
+  document.querySelectorAll('.skv:not([disabled])').forEach(b => b.onclick = () => { if (SKS.vote) return; SKS.vote = +b.dataset.k; C.send('in', 'skvote', { pid: PID, id: g.id, k: SKS.vote }); try { navigator.vibrate && navigator.vibrate(40); } catch (e) { } render(); });
+}
 function render() {
   if (MODE !== 'player') return;
   if (!ST) return screen(`<div class="rm"><div class="rmwait">Waiting for the TV…<br><small>Game code ${esc(CODE)}</small></div></div>`);
@@ -154,7 +208,13 @@ function render() {
   clearTimeout(liveTimer);
   let body = '', cls = 'idle';
   const frozen = (ST.frozen || []).includes(m.t), tooOld = ST.maxAge && m.a > ST.maxAge, locked = (ST.locked || []).includes(PID);
-  if (ph === 'ended') {
+  const sk = ST.sketch;
+  if (sk && ph !== 'ended') {
+    if (sk.stage === 'draw' || sk.stage === 'collect') {
+      cls = 'idle'; body = SKS.sent && SKS.id === sk.id ? `<div class="bigicon">✅</div><div class="bstate">Drawing sent!</div><div class="bsub">Waiting for everyone else to finish…</div>` : `<div class="bigicon">🎨</div><div class="bstate">Get drawing!</div>`;
+    } else if (sk.stage === 'vote') { cls = 'choose'; body = voteHTML(m, sk); }
+    else { cls = 'idle'; body = `<div class="bigicon">🏆</div><div class="bstate">${esc(ST.msg || 'Results on the TV')}</div>`; }
+  } else if (ph === 'ended') {
     const ranked = (ST.teams || []).map((t, i) => ({ t, i })).sort((a, b) => b.t.s - a.t.s);
     const top = ranked.length ? ranked[0].t.s : 0;
     cls = ranked.length && ranked[0].i === m.t ? 'won' : 'idle';
@@ -162,7 +222,7 @@ function render() {
   }
   const wg = ST.wager, ch = ST.choice;
   const an = ST.answer;
-  if (ph === 'ended') { /* final scores, set above */ }
+  if (ph === 'ended' || sk) { /* final scores or Sketch It, set above */ }
   else if (an && Array.isArray(an.done)) {
     cls = 'idle';
     body = an.done[m.t] ? `<div class="bigicon">✅</div><div class="bstate">Answer sent</div><div class="bsub">${esc(sentAns || '')}</div>`
@@ -226,6 +286,7 @@ function render() {
     try { navigator.vibrate && navigator.vibrate(30); } catch (_) { } render();
   }, { once: true }));
   document.querySelectorAll('[data-bet]').forEach(b => b.onclick = () => C.send('in', 'bet', { pid: PID, v: +b.dataset.bet }));
+  paintVotes();
   const ai = $('#ansin'); if (ai) { ai.oninput = () => draftAns = ai.value; if (!draftAns) ai.focus(); }
   const as = $('#anssend'); if (as) as.onclick = () => { const t = ($('#ansin').value || '').trim(); if (!t) return; sentAns = t; C.send('in', 'answer', { pid: PID, text: t }); as.disabled = true; as.textContent = 'Sending…'; };
   const bl = $('#betlock'); if (bl) bl.onclick = () => C.send('in', 'betlock', { pid: PID });

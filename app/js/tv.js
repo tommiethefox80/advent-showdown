@@ -45,7 +45,7 @@ setInterval(()=>{if(!NH()||!S.started){AUTO=null;return}
  const b=Object.keys(AUTO_DELAY).map(k=>document.querySelector('#main #'+k)).find(x=>x&&!x.disabled&&x.offsetParent);
  if(!b){AUTO=null;return}if(!AUTO||AUTO.el!==b)AUTO={el:b,t:Date.now()+AUTO_DELAY[b.id]*1000};
  const left=Math.ceil((AUTO.t-Date.now())/1000);b.dataset.auto=left>0?left:'';if(left<=0){AUTO=null;b.click()}},250);
-function newScreen(){SCR++;keyH=null;PUB.focus=null;PUB.q='';if(typeof CHOICE!=='undefined'){CHOICE=null;PUB.choice=null}window.scrollTo(0,0);return SCR}
+function newScreen(){SCR++;keyH=null;PUB.focus=null;PUB.q='';PUB.sketch=null;if(typeof CHOICE!=='undefined'){CHOICE=null;PUB.choice=null}window.scrollTo(0,0);return SCR}
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(keyH)keyH(e)});
 const enterKey=fn=>e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();fn()}};
 function teamTag(i){const t=S.teams[i];return `<span class="ttag" style="--c:${col(i)}">${t.emoji} ${esc(t.name)}</span>`}
@@ -186,6 +186,9 @@ async function connectTV(){let saved={};try{saved=JSON.parse(localStorage.getIte
  RTC.on('bet',(d,m)=>{if(m.kind==='in')onBet(d,false)});
  RTC.on('answer',(d,m)=>{if(m.kind==='in')onAnswer(d)});
  RTC.on('betlock',(d,m)=>{if(m.kind==='in')onBet(d,true)});
+ RTC.on('sketch',(d,m)=>{if(m.kind==='in')onSketch(d)});
+ RTC.on('skvote',(d,m)=>{if(m.kind==='in')onSkVote(d)});
+ RTC.on('galreq',(d,m)=>{if(m.kind==='in')sendGallery()});
  RTC.onStatus(()=>showCode());RTC.onOpen(()=>{pushPub(true);pushRemote();RTC.send('pub','whois',{});RTC.send('h','whois',{})});
  setInterval(()=>{pushPub(true);pushRemote()},30000);showCode();refreshLobby();pushPub(true);pushRemote()}
 function playURL(hash){const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'play.html'+(RT.dev?'?dev=1':'');return base+'#'+hash}
@@ -319,6 +322,7 @@ const ROUNDS=[
  {id:'family',emo:'👨‍👩‍👧',name:'Family Secrets',desc:'Your own questions about the family. Add them in team setup.',go:()=>startFamily()},
  {id:'cracker',emo:'🧨',name:'Cracker Pass',desc:'Pass the cracker round your team, answering fast, before it goes BANG.',go:()=>startCracker()},
  {id:'lightning',emo:'⚡',name:'Lightning Buzz',buzz:true,desc:'90 seconds of rapid-fire buzzer questions.',go:()=>startLightning()},
+ {id:'sketch',emo:'🎨',name:'Sketch It',desc:'Everyone draws the same mystery thing on their phone, then votes for the best.',go:()=>startSketch()},
  {id:'final',emo:'🎅',name:"Santa's Wager",desc:'The final! Bet your points on one last question.',go:()=>startFinal()}];
 let RSNAP=null;
 // Coming back to the rounds after a round shows that round's results first
@@ -368,6 +372,7 @@ function howTo(k){HT=Math.max(0,Math.min(HOWTO.length-1,k||0));newScreen();rende
  $('#hn').onclick=next;$('#hb').onclick=back;keyH=e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();next()}if(e.key==='ArrowLeft')back()};
  remote({title:'📖 How to play · '+(HT+1)+' of '+HOWTO.length,sub:h.t,buttons:[{id:'hn'+HT,label:last?'Let\'s play! ➜':'Next ➜',kind:'go',fn:next},...(HT?[{id:'hb'+HT,label:'◀ Back',kind:'',fn:back}]:[]),{id:'hx',label:'Skip to the rounds',kind:'',fn:toHub}]})}
 const ROUND_RULES={
+ sketch:['A description appears on the TV. Everyone draws it on their phone before the <b>60 seconds</b> run out.','Then all the drawings appear on the TV with no names. Vote for your favourite on your phone. You can\'t vote for your own team!','Every vote is <b>+5</b> for the artist\'s team, and the drawing with the most votes wins <b>+20</b> for Best in show.'],
  intro:['The start of a song plays: 3 seconds, then 6, then 10.','Buzz when you know it: name the <b>title</b> (+10) and <b>artist</b> (+10), and your team can guess the <b>year</b> for a bonus.','Anything you miss, the other teams can steal in turn for 5 each.'],
  bell:['The question appears with no options. Buzz and answer for <b>+20</b>.','Nobody buzzing? After 8 seconds four options appear, worth +10, and you can tap your answer on your phone.','Wrong answer: your team is frozen out of that question.'],
  doors:['Take turns picking a door from 1 to 24.','Behind each one: a question for your level, a present, a Grinch or a score swap!','Get it wrong and the other teams can steal in turn. You can tap your answer on your phone.'],
@@ -405,7 +410,7 @@ function renderSetup(){newScreen();renderTrack(false);pub({phase:'lobby',round:'
  <details class="fam" ${S.family?'open':''}><summary>👨‍👩‍👧 Family Secrets questions (optional)</summary>
  <p>One question per line, then a <b>|</b> and the answer. For multiple choice, add wrong answers after more <b>|</b> marks.</p>
  <textarea id="famText" placeholder="Who fell asleep during last year's Christmas film? | Grandad&#10;Who has the loudest sneeze? | Uncle Dave | Mum | Auntie Sue | Grandma" oninput="S.family=this.value;save()">${esc(S.family)}</textarea></details>
- <div class="err" id="err"></div><div class="center"><button class="ghost" onclick="renderMusic()">🎵 Music for Name That Intro</button> <button class="big" onclick="startGame()">🎄 Start the game</button></div>
+ <div class="err" id="err"></div><div class="center"><button class="ghost" onclick="renderMusic()">🎵 Music for Name That Intro</button> <button class="big" onclick="startGame()">🎄 Start the game</button><button class="big ghost" onclick="startGame();setTimeout(()=>roundIntro(ROUNDS.find(r=>r.id==='sketch')),60)">🎨 Just play Sketch It</button></div>
  <label class="nhtoggle"><input type="checkbox" ${S.nohost?'checked':''} onchange="S.nohost=this.checked;save();renderTrack()"> <b>🤖 No host mode</b><span>Nobody needs to run the game: every answer is multiple choice on the phones and the game moves itself along.</span></label>`;
  setupRemote()}
 function setupRemote(){remote({title:'Setting up',sub:'Show one team\'s QR code at a time on the TV, then start.',buttons:[...S.teams.map((t,i)=>({id:'qr'+i+'_'+QRSHOW,label:(QRSHOW===i?'✅ ':'📱 ')+'Show '+t.name+'\'s code',kind:'',color:col(i),fn:()=>showTeamQR(i)})),{id:'qrh'+QRSHOW,label:'Hide codes',kind:'',fn:()=>showTeamQR(null)},{id:'start',label:'🎄 Start the game',kind:'go',fn:startGame}]})}
@@ -809,6 +814,77 @@ function familyNext(){if(FA.k>=FA.list.length){S.played.family=true;save();retur
 
 // ---------- final: Santa's Wager ----------
 let FI=null;
+// ---------- 🎨 Sketch It ----------
+let SKR=null;const SK_DRAW=60,SK_VOTE=30;
+function startSketch(){SKR={n:0,max:3};sketchNext()}
+function sketchNext(){if(SKR.n>=SKR.max)return sketchEnd();SKR.n++;
+ S.usedSk=S.usedSk||[];let av=SKETCHES.map((_,i)=>i).filter(i=>!S.usedSk.includes(i));if(!av.length){S.usedSk=[];av=SKETCHES.map((_,i)=>i)}
+ const i=av[Math.floor(Math.random()*av.length)];S.usedSk.push(i);save();
+ SKR.cur={id:Math.floor(Math.random()*1e9),d:SKETCHES[i].d,a:SKETCHES[i].a||'',got:{},votes:{},items:null,stage:'draw'};sketchDraw()}
+const skHead=()=>head(`🎨 Sketch It · ${SKR.n} of ${SKR.max}`);
+function skExpected(){return [...JOINED].filter(pid=>playerById(pid))}
+function sketchDraw(){const tok=newScreen();renderTrack(true);const c=SKR.cur;c.stage='draw';c.endAt=Date.now()+SK_DRAW*1000;
+ $('#main').innerHTML=`${skHead()}<div class="qcard skq"><div class="sub">Draw this on your phone!</div><div class="qtext">${esc(c.d)}</div>
+  <div class="sktimer"><b id="skt">${SK_DRAW}</b><span>seconds</span></div><div class="infotext" id="skin"></div></div>
+  <div class="row center"><button class="ghost" id="skend">⏩ Finish drawing now</button></div>`;
+ pub({phase:'wait',round:'Sketch It',who:null,msg:'Draw: '+c.d,sketch:{id:c.id,stage:'draw',d:c.d,endAt:c.endAt}});
+ SFX.jingle&&SFX.jingle();skCount();
+ const fin=()=>{if(tok!==SCR||c.stage!=='draw')return;sketchCollect()};$('#skend').onclick=fin;
+ const tick=()=>{if(tok!==SCR||c.stage!=='draw')return;const left=Math.max(0,Math.ceil((c.endAt-Date.now())/1000));const el=$('#skt');if(el){el.textContent=left;el.classList.toggle('low',left<=10)}
+  if(left<=5&&left>0&&left!==c.lastBeep){c.lastBeep=left;tone(660,0,.08,'square',.06)}
+  if(left<=0)return fin();setTimeout(tick,250)};tick();
+ remote({title:'🎨 Sketch It',sub:c.d,buttons:[{id:'skend',label:'⏩ Finish drawing now',kind:'',fn:fin}]})}
+function skCount(){const c=SKR&&SKR.cur;if(!c)return;const n=Object.keys(c.got).length,e=skExpected().length;
+ const el=$('#skin');if(el)el.textContent=`${n} of ${Math.max(n,e)} drawings in`;
+ if(c.stage==='draw'&&e>0&&n>=e)setTimeout(()=>{if(SKR&&SKR.cur===c&&c.stage==='draw')sketchCollect()},600)}
+function onSketch(d){const c=SKR&&SKR.cur;if(!c||!d||d.id!==c.id||(c.stage!=='draw'&&c.stage!=='collect'))return;const r=playerById(d.pid);if(!r)return;
+ const st=SK_.clean(d.s);if(!st.length)return;c.got[d.pid]={pid:d.pid,ti:r.ti,name:r.p.name,s:st};SFX.door&&SFX.door();skCount()}
+function sketchCollect(){const c=SKR.cur;c.stage='collect';pub({sketch:{id:c.id,stage:'collect',d:c.d}});
+ const el=$('#skin');if(el)el.textContent='Pencils down! Collecting the drawings…';const tok=SCR;setTimeout(()=>{if(tok===SCR)sketchGallery()},2500)}
+let GALSENT=0;
+function sendGallery(){const c=SKR&&SKR.cur;if(!RTC||!c||!c.items||c.stage!=='vote'||Date.now()-GALSENT<3000)return;GALSENT=Date.now();
+ RTC.send('pub','gallery',{id:c.id,items:c.items.map(x=>({k:x.k,t:x.ti,s:x.s}))})}
+// Fit the drawings into the space left on the TV
+function layoutGallery(){const g=$('#skgal');if(!g)return;const n=g.children.length||1,W=g.clientWidth,H=Math.max(120,$('#main').clientHeight-g.offsetTop-90);let best=0,bc=1;
+ for(let cols=1;cols<=n;cols++){const rows=Math.ceil(n/cols),sz=Math.min((W-(cols-1)*14)/cols,(H-(rows-1)*14)/rows-34);if(sz>best){best=sz;bc=cols}}
+ g.style.setProperty('--cols',bc);g.style.setProperty('--tile',Math.floor(Math.max(80,best))+'px')}
+addEventListener('resize',()=>layoutGallery());
+function galleryHTML(items,show){return `<div class="skgal" id="skgal">${items.map(x=>`<div class="sktile ${show&&x.best?'best':''}" style="--c:${show?col(x.ti):'rgba(255,255,255,.25)'}"><canvas width="400" height="400" data-k="${x.k}"></canvas><div class="skcap">${show?`${x.best?'👑 ':''}<b>${esc(x.name)}</b> ${S.teams[x.ti]?S.teams[x.ti].emoji:''} · ❤️ ${x.v}`:`<b>#${x.k}</b>`}</div></div>`).join('')}</div>`}
+function paintGallery(items,ms){layoutGallery();items.forEach((x,i)=>{const cv=document.querySelector(`#skgal canvas[data-k="${x.k}"]`);if(cv){if(ms)setTimeout(()=>SK_.replay(cv,x.s,ms),i*250);else SK_.draw(cv.getContext('2d'),x.s,cv.width)}})}
+function sketchGallery(){const tok=newScreen();const c=SKR.cur;
+ const items=shuffle(Object.values(c.got)).map((g,i)=>({...g,k:i+1,v:0}));c.items=items;
+ if(!items.length){c.stage='done';return info(skHead(),'🎨','No drawings came in! Make sure everyone has joined on their phone.',()=>sketchNext(),'Sketch It')}
+ c.stage='vote';c.voteEnd=Date.now()+SK_VOTE*1000;GALSENT=0;
+ $('#main').innerHTML=`${skHead()}<div class="skbar"><span>${esc(c.d)}</span><b>Vote for your favourite on your phone!</b><span><b id="skt">${SK_VOTE}</b>s · <span id="skvn">0 votes</span></span></div>${galleryHTML(items,false)}
+  <div class="row center"><button class="ghost" id="skclose">⏩ Close voting</button></div>`;
+ requestAnimationFrame(()=>paintGallery(items,2500));
+ pub({sketch:{id:c.id,stage:'vote',d:c.d,endAt:c.voteEnd,n:items.length},msg:'Vote for your favourite drawing!'});sendGallery();SFX.fanfare&&SFX.fanfare();
+ const fin=()=>{if(tok!==SCR||c.stage!=='vote')return;sketchResults()};$('#skclose').onclick=fin;
+ const tick=()=>{if(tok!==SCR||c.stage!=='vote')return;const left=Math.max(0,Math.ceil((c.voteEnd-Date.now())/1000));const el=$('#skt');if(el)el.textContent=left;if(left<=0)return fin();setTimeout(tick,250)};tick();
+ remote({title:'🎨 Voting',sub:c.d,buttons:[{id:'skclose',label:'⏩ Close voting',kind:'',fn:fin}]})}
+// Who can vote: joined phones with at least one drawing from another team to pick
+function skVoters(){const c=SKR.cur;return skExpected().filter(pid=>{const r=playerById(pid);return r&&c.items.some(x=>x.ti!==r.ti)})}
+function onSkVote(d){const c=SKR&&SKR.cur;if(!c||c.stage!=='vote'||!d||d.id!==c.id)return;const r=playerById(d.pid);if(!r||c.votes[d.pid])return;
+ const it=c.items.find(x=>x.k===Number(d.k));if(!it||it.ti===r.ti)return;c.votes[d.pid]=it.k;tone(880,0,.06,'triangle',.08);
+ const n=Object.keys(c.votes).length,e=skVoters().length;const el=$('#skvn');if(el)el.textContent=`${n} of ${Math.max(n,e)} voted`;
+ if(e>0&&n>=e)setTimeout(()=>{if(SKR&&SKR.cur===c&&c.stage==='vote')sketchResults()},900)}
+function sketchResults(){newScreen();const c=SKR.cur;c.stage='done';
+ c.items.forEach(x=>x.v=Object.values(c.votes).filter(k=>k===x.k).length);
+ const top=Math.max(...c.items.map(x=>x.v));c.items.forEach(x=>x.best=top>0&&x.v===top);
+ const gain=S.teams.map(()=>0);c.items.forEach(x=>{gain[x.ti]+=x.v*5+(x.best?20:0)});
+ const st=stats();st.art=st.art||{};c.items.forEach(x=>{if(x.v)st.art[x.pid]=(st.art[x.pid]||0)+x.v});save();
+ gain.forEach((g,i)=>{if(g)award(i,g)});
+ const sorted=c.items.slice().sort((a,b)=>b.v-a.v||a.k-b.k),best=sorted.filter(x=>x.best);
+ const more=SKR.n>=SKR.max;
+ $('#main').innerHTML=`${skHead()}<div class="skbar"><span>${esc(c.d)}</span>${c.a?`<b>It was: ${esc(c.a)}!</b>`:'<b>The results!</b>'}<span>${Object.keys(c.votes).length} votes</span></div>${galleryHTML(sorted,true)}
+  <div class="row center">${more?'<button class="ghost" id="skmore">🎨 One more drawing</button>':''}<button class="big green" id="nx">${more?'Finish the round ➜':'Next drawing ➜'}</button></div>`;
+ requestAnimationFrame(()=>paintGallery(sorted,0));
+ if(best.length){band('🎨 BEST IN SHOW',best.map(x=>x.name).join(' & ')+' +20','#ca8a04',2600);SFX.fanfare()}else band('🎨 No votes this time','','#64748b',1800);
+ best.forEach(x=>pflash(x.ti,20,x.pid,true));
+ const next=()=>sketchNext(),one=()=>{SKR.max++;sketchNext()};$('#nx').onclick=next;keyH=enterKey(next);if($('#skmore'))$('#skmore').onclick=one;
+ pub({sketch:{id:c.id,stage:'done',d:c.d},msg:best.length?'🎨 Best in show: '+best.map(x=>x.name+' ('+S.teams[x.ti].name+')').join(' & '):'Results on the TV'});
+ remote({title:'🎨 Results',sub:best.length?'Best in show: '+best.map(x=>x.name).join(' & '):'No votes',buttons:[{id:'nx',label:more?'Finish the round ➜':'Next drawing ➜',kind:'go',fn:next},...(more?[{id:'more',label:'🎨 One more drawing',kind:'',fn:one}]:[])]})}
+function sketchEnd(){S.played.sketch=true;save();SKR=null;toHub()}
 function startFinal(){newScreen();pub({round:"Santa's Wager",phase:'wait',who:null,msg:'The final! Write your answer on paper.'});FI={q:FINALS[Math.floor(Math.random()*FINALS.length)],w:S.teams.map(()=>0),lk:S.teams.map(()=>false),res:S.teams.map(()=>null),stage:'bet'};
  $('#main').innerHTML=`${head("Santa's Wager")}<div class="catbox">The category is<b>${esc(FI.q.cat||'Christmas')}</b></div>
  <div class="sub">How sure are you? Each team secretly bets some (or all) of its points <b>on its phone</b>. Teams on fewer than 50 can bet up to 50. Right answer wins the bet, wrong answer loses it.</div>
@@ -863,6 +939,7 @@ function awards(){const st=stats(),out=[];const pl=[];S.teams.forEach((t,ti)=>t.
  const sharp=by(pl.filter(x=>x.n>=3&&x!==star),x=>x.r/x.n*1000+x.n);if(sharp&&sharp.r/sharp.n>=.6)out.push({e:'🎯',t:'Sharpshooter',w:`${sharp.p.name}: ${Math.round(sharp.r/sharp.n*100)}% right`});
  const th=S.teams.map(t=>({t,n:st.steals[t.id]||0})).sort((a,b)=>b.n-a.n)[0];if(th&&th.n>0)out.push({e:'🦹',t:'Master thieves',w:`${th.t.name}: ${th.n} steal${th.n===1?'':'s'}`});
  if(st.best){const t=S.teams.find(t=>t.id===st.best.tid);if(t)out.push({e:'🚀',t:'Round of the night',w:`${t.name}: +${st.best.pts} in ${st.best.round}`})}
+ if(st.art){let bp=null,bv=0;for(const [pid,v] of Object.entries(st.art)){if(v>bv){const r=playerById(pid);if(r){bp=r;bv=v}}}if(bp&&bv>=2)out.push({e:'🎨',t:'Top artist',w:`${bp.p.name}: ${bv} votes for their drawings`})}
  const brave=by(pl.filter(x=>x.w>=2&&x!==star),x=>x.w);if(brave)out.push({e:'😅',t:'Bravest guesser',w:`${brave.p.name}: ${brave.w} brave wrong answers`});
  return out.slice(0,5)}
 function winner(ended){newScreen();Music.stop();if(BZ)BZ.open=false;const r=S.teams.map((t,i)=>({t,i})).sort((a,b)=>b.t.score-a.t.score);const top=r.filter(x=>x.t.score===r[0].t.score);
