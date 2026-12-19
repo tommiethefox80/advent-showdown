@@ -372,7 +372,7 @@ function howTo(k){HT=Math.max(0,Math.min(HOWTO.length-1,k||0));newScreen();rende
  $('#hn').onclick=next;$('#hb').onclick=back;keyH=e=>{if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){e.preventDefault();next()}if(e.key==='ArrowLeft')back()};
  remote({title:'📖 How to play · '+(HT+1)+' of '+HOWTO.length,sub:h.t,buttons:[{id:'hn'+HT,label:last?'Let\'s play! ➜':'Next ➜',kind:'go',fn:next},...(HT?[{id:'hb'+HT,label:'◀ Back',kind:'',fn:back}]:[]),{id:'hx',label:'Skip to the rounds',kind:'',fn:toHub}]})}
 const ROUND_RULES={
- sketch:['A description appears on the TV. Everyone draws it on their phone before the <b>60 seconds</b> run out.','Then all the drawings appear on the TV with no names. Vote for your favourite on your phone. You can\'t vote for your own team!','Every vote is <b>+5</b> for the artist\'s team, and the drawing with the most votes wins <b>+20</b> for Best in show.'],
+ sketch:['A drawing challenge appears on the TV, like <b>Draw a dog with a bone</b>. Everyone draws it on their phone before the <b>60 seconds</b> run out.','Then all the drawings appear on the TV with no names. Vote for your favourite on your phone. You can\'t vote for your own team!','Every vote is <b>+5</b> for the artist\'s team, and the drawing with the most votes wins <b>+20</b> for Best in show.'],
  intro:['The start of a song plays: 3 seconds, then 6, then 10.','Buzz when you know it: name the <b>title</b> (+10) and <b>artist</b> (+10), and your team can guess the <b>year</b> for a bonus.','Anything you miss, the other teams can steal in turn for 5 each.'],
  bell:['The question appears with no options. Buzz and answer for <b>+20</b>.','Nobody buzzing? After 8 seconds four options appear, worth +10, and you can tap your answer on your phone.','Wrong answer: your team is frozen out of that question.'],
  doors:['Take turns picking a door from 1 to 24.','Behind each one: a question for your level, a present, a Grinch or a score swap!','Get it wrong and the other teams can steal in turn. You can tap your answer on your phone.'],
@@ -411,6 +411,7 @@ function renderSetup(){newScreen();renderTrack(false);pub({phase:'lobby',round:'
  <p>One question per line, then a <b>|</b> and the answer. For multiple choice, add wrong answers after more <b>|</b> marks.</p>
  <textarea id="famText" placeholder="Who fell asleep during last year's Christmas film? | Grandad&#10;Who has the loudest sneeze? | Uncle Dave | Mum | Auntie Sue | Grandma" oninput="S.family=this.value;save()">${esc(S.family)}</textarea></details>
  <div class="err" id="err"></div><div class="center"><button class="ghost" onclick="renderMusic()">🎵 Music for Name That Intro</button> <button class="big" onclick="startGame()">🎄 Start the game</button><button class="big ghost" onclick="startGame();setTimeout(()=>roundIntro(ROUNDS.find(r=>r.id==='sketch')),60)">🎨 Just play Sketch It</button></div>
+ <label class="nhtoggle"><input type="checkbox" ${S.sk18?'checked':''} onchange="S.sk18=this.checked;save();renderSetup()"> <b>🔞 Cheeky Sketch It drawings</b><span>${S.sk18&&!allAdults()?'⚠️ Switched off for now: everyone needs to be 18 or over. Check the ages above.':'Adults only: rude (but not too rude) things to draw. Only used when every player is 18 or over.'}</span></label>
  <label class="nhtoggle"><input type="checkbox" ${S.nohost?'checked':''} onchange="S.nohost=this.checked;save();renderTrack()"> <b>🤖 No host mode</b><span>Nobody needs to run the game: every answer is multiple choice on the phones and the game moves itself along.</span></label>`;
  setupRemote()}
 function setupRemote(){remote({title:'Setting up',sub:'Show one team\'s QR code at a time on the TV, then start.',buttons:[...S.teams.map((t,i)=>({id:'qr'+i+'_'+QRSHOW,label:(QRSHOW===i?'✅ ':'📱 ')+'Show '+t.name+'\'s code',kind:'',color:col(i),fn:()=>showTeamQR(i)})),{id:'qrh'+QRSHOW,label:'Hide codes',kind:'',fn:()=>showTeamQR(null)},{id:'start',label:'🎄 Start the game',kind:'go',fn:startGame}]})}
@@ -816,15 +817,20 @@ function familyNext(){if(FA.k>=FA.list.length){S.played.family=true;save();retur
 let FI=null;
 // ---------- 🎨 Sketch It ----------
 let SKR=null;const SK_DRAW=60,SK_VOTE=30;
+const allAdults=()=>S.teams.every(t=>t.players.every(p=>+p.age>=18));
+const sk18=()=>!!S.sk18&&allAdults();
 function startSketch(){SKR={n:0,max:3};sketchNext()}
 function sketchNext(){if(SKR.n>=SKR.max)return sketchEnd();SKR.n++;
- S.usedSk=S.usedSk||[];let av=SKETCHES.map((_,i)=>i).filter(i=>!S.usedSk.includes(i));if(!av.length){S.usedSk=[];av=SKETCHES.map((_,i)=>i)}
- const i=av[Math.floor(Math.random()*av.length)];S.usedSk.push(i);save();
- SKR.cur={id:Math.floor(Math.random()*1e9),d:SKETCHES[i].d,a:SKETCHES[i].a||'',got:{},votes:{},items:null,stage:'draw'};sketchDraw()}
+ S.usedSk=(S.usedSk||[]).filter(x=>typeof x==='string');
+ // Cheeky prompts most of the time when adults-only is on, otherwise the family ones
+ const pool=sk18()&&Math.random()<.7?SKETCHES_18:SKETCHES;let av=pool.filter(x=>!S.usedSk.includes(x.d));
+ if(!av.length){S.usedSk=S.usedSk.filter(d=>!pool.some(x=>x.d===d));av=pool.slice()}
+ const pk=av[Math.floor(Math.random()*av.length)];S.usedSk.push(pk.d);save();
+ SKR.cur={id:Math.floor(Math.random()*1e9),d:pk.d,a:pk.a||'',got:{},votes:{},items:null,stage:'draw'};sketchDraw()}
 const skHead=()=>head(`🎨 Sketch It · ${SKR.n} of ${SKR.max}`);
 function skExpected(){return [...JOINED].filter(pid=>playerById(pid))}
 function sketchDraw(){const tok=newScreen();renderTrack(true);const c=SKR.cur;c.stage='draw';c.endAt=Date.now()+SK_DRAW*1000;
- $('#main').innerHTML=`${skHead()}<div class="qcard skq"><div class="sub">Draw this on your phone!</div><div class="qtext">${esc(c.d)}</div>
+ $('#main').innerHTML=`${skHead()}<div class="qcard skq"><div class="sub">Everyone draw this on your phone!${sk18()?' 🔞':''}</div><div class="qtext">${esc(c.d)}</div>
   <div class="sktimer"><b id="skt">${SK_DRAW}</b><span>seconds</span></div><div class="infotext" id="skin"></div></div>
   <div class="row center"><button class="ghost" id="skend">⏩ Finish drawing now</button></div>`;
  pub({phase:'wait',round:'Sketch It',who:null,msg:'Draw: '+c.d,sketch:{id:c.id,stage:'draw',d:c.d,endAt:c.endAt}});
